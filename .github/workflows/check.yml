@@ -2,37 +2,63 @@ name: Editor
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
+
 jobs:
-  check:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+  portable:
+    runs-on: windows-2022
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - run: node --test tests/core.test.mjs
       - run: cargo test --release --locked
       - run: cargo clippy --locked --all-targets
-      - if: runner.os == 'Windows'
-        run: ./scripts/get-ffmpeg.ps1
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y ffmpeg
+      - run: ./scripts/get-ffmpeg.ps1
       - run: cargo build --release --locked
-      - if: runner.os == 'Windows'
+      - name: Test full Windows kit
         run: |
           Copy-Item target/release/reelforge.exe dist/ReelForge.exe
+          Copy-Item README.md dist/README.md
           $env:PATH = "$PWD/dist;" + $env:PATH
           python tests/smoke.py dist/ReelForge.exe
-      - if: runner.os == 'Linux'
-        run: python3 tests/smoke.py target/release/reelforge
+      - name: Exercise the packaged UI in Chrome
+        run: |
+          python -m pip install playwright
+          $env:PATH = "$PWD/dist;" + $env:PATH
+          python tests/ui.py dist/ReelForge.exe
+      - name: Save UI evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: UI
+          path: ui-evidence/
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
-        if: runner.os == 'Windows'
         with:
           name: ReelForge-Windows-x64
           path: dist/
+      - name: Publish tested build
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = (cargo metadata --locked --format-version 1 --no-deps | ConvertFrom-Json).packages[0].version
+          $file = 'ReelForge-Windows-x64.zip'
+          Compress-Archive -Path dist/* -DestinationPath $file
+          $sha = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
+          "$sha  $file" | Set-Content -Encoding ascii "$file.sha256"
+          gh release create "v$v" $file "$file.sha256" --target "$env:GITHUB_SHA" --title "ReelForge $v • Windows x64" --notes "Распакуйте ZIP целиком и запустите ReelForge.exe. FFmpeg и ffprobe уже в комплекте. Инструкция в README.md."
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: cargo test --release --locked
+      - run: cargo build --release --locked
+      - run: sudo apt-get update -qq && sudo apt-get install -y ffmpeg
+      - run: python3 tests/smoke.py target/release/reelforge
       - uses: actions/upload-artifact@v4
-        if: runner.os == 'Linux'
         with:
           name: ReelForge-Linux-x64
           path: target/release/reelforge

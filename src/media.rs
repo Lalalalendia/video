@@ -104,7 +104,7 @@ impl Source {
         if rotation.rem_euclid(180)==90 { std::mem::swap(&mut width,&mut height); }
         let mut secs=number(&video["duration"]);
         if secs<=0.0 {secs=number(&v["format"]["duration"]);}
-        if width<2 || height<2 || !(0.05..=604800.).contains(&secs) {
+        if width<2 || height<2 || !(0.1..=604800.).contains(&secs) {
             return Err("Нужен конечный видеофайл с известной длительностью".into());
         }
         let audio=stream(&v,"audio").is_some();

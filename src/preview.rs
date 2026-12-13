@@ -79,7 +79,7 @@ impl Preview {
             let len=end-start+1;
             let mut headers=vec![header("Content-Type",mime),header("Accept-Ranges","bytes"),header("Cache-Control","private, no-store"),header("X-Content-Type-Options","nosniff")];
             if h.is_some(){headers.push(header("Content-Range",&format!("bytes {start}-{end}/{size}")));}
-            Some(Response::new(StatusCode(if h.is_some(){206}else{200}),headers,f.take(len),Some(len.try_into().ok()?),None))
+            Some(Response::new(StatusCode(if h.is_some(){206}else{200}),headers,f.take(len),Some(len.try_into().ok()?),None).with_chunked_threshold(usize::MAX))
         })();
         if let Some(res)=response{let _=req.respond(res);}else{let _=req.respond(Response::empty(416));}
     }

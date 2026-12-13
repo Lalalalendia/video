@@ -124,14 +124,14 @@ function importProject(p,duration){
     return {...c,selected:c.selected!==false};
   });
 }
-async function openFile(path,p=null){
+async function openFile(path,p=null,existing=null){
   if(!path.trim())throw Error('Выберите исходное видео');
   if(exporting)throw Error('Сначала завершите экспорт');
   if(p) importProject(p,p.duration || Number.MAX_SAFE_INTEGER);
   await autosave();
   $('confirm').textContent='Открываю…';
   let s;
-  try {s=await api('open',{path:path.trim(),expected:p?.duration||Math.max(0,...(p?.clips||[]).map(c=>c.end)),exact:!!p?.duration});}
+  try {s=existing||await api('open',{path:path.trim(),expected:p?.duration||Math.max(0,...(p?.clips||[]).map(c=>c.end)),exact:!!p?.duration});}
   finally {$('confirm').textContent='Открыть';}
   const entries=p?importProject(p,s.duration):null;
   player.pause(); source=s; wave=analyzing=null; seq=0; span=s.duration; lo=time=offset=0;
@@ -163,8 +163,15 @@ click('link',()=>sourceDialog());click('replace',()=>sourceDialog());
 click('open',async()=>{sourceDialog();$('pick').click();});
 click('load',()=>$('json').click());
 $('json').onchange=async e=>{try{const p=JSON.parse(await e.target.files[0].text());sourceDialog(p);}catch{error(Error('Невозможно прочитать проект JSON'));}e.target.value='';};
-api('session').then(data=>{
+Promise.all([api('session'),api('active')]).then(async ([data,state])=>{
   if(!data?.project)return;
+  if(state?.source && data.project.duration===state.source.duration && data.name===state.source.name){
+    await openFile('current',data.project,state.source);
+    const st=await api('status');
+    if(st.items.length){latest=st;$('last').hidden=false;}
+    if(st.running){exporting=true;queueDialog();poll();}
+    return;
+  }
   $('resume').hidden=false; $('resume').append('Продолжить · '+data.name);
   click('resume',async()=>{sourceDialog(data.project);if(data.path){$('path').value=data.path;await openFile(data.path,data.project);}});
 }).catch(()=>{});
@@ -255,13 +262,20 @@ for(const k of ['start','end']){
   $(k).onchange=e=>{try{bound(k,parseTime(e.target.value));}catch(e){error(e);inspector();}};
   $(k).onkeydown=e=>{if(e.key==='Enter')e.target.blur();};
 }
-click('setStart',()=>bound('start',time));click('setEnd',()=>bound('end',time));
+click('setStart',()=>{
+  if(time>active().end-100 && time<=source.duration-100) {
+    checkpoint();active().start=time;active().end=Math.min(source.duration,time+30000);
+    inspector();showList();changed();return;
+  }
+  bound('start',time);
+});
+click('setEnd',()=>bound('end',time));
 
 function pause(){
   playing=autoPlay=false;player.pause();icon($('play'),'play');
 }
 function setPlaying(){
-  if(loading || player.readyState<2){autoPlay=true;return;}
+  if(loading || player.readyState<1){autoPlay=true;return;}
   autoPlay=false;playing=true;icon($('play'),'pause');
   player.play().catch(e=>{if(e.name!=='AbortError'){pause();error(e);}});
 }

@@ -58,6 +58,10 @@ impl Editor {
                 Ok(data)
             },
             "wave"=>Ok(json!(self.source(id)?.waveform()?)),
+            "active"=>{
+                let current=self.active.lock().unwrap();
+                Ok(json!({"source":current.as_ref().map(|p|&p.source),"running":q.state.lock().unwrap().running}))
+            },
             "session"=>{
                 let val=fs::read(session_file()?).ok().and_then(|b|serde_json::from_slice::<Value>(&b).ok());
                 Ok(json!(val))
