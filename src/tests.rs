@@ -78,3 +78,11 @@ fn wide_total_uses_u128() {
     let p = plan(&t, &[req(1, 0, u64::MAX, "a"), req(2, 0, u64::MAX, "a")], 2).unwrap();
     assert_eq!(p.groups[0].total_ticks, 2 * u128::from(u64::MAX));
 }
+
+#[test]
+fn continuous_clock_does_not_quantize_requests() {
+    let t = Timeline::continuous(36_000_000).unwrap();
+    let p = plan(&t, &[req(1, 123, 12345, "v"), req(2, 123, 36_000_000, "v")], 1).unwrap();
+    assert_eq!(p.clips[0].effective, Span { start: 123, end: 12345 });
+    assert_eq!(p.groups[0].union_ticks, 36_000_000 - 123);
+}

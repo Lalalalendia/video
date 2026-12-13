@@ -1,5 +1,4 @@
-//! Dependency-free planning prototype. All times are normalized video ticks.
-//! No FFmpeg execution or media validation is performed by this crate.
+//! Independent overlapping intervals on indexed PTS or a continuous request clock.
 use std::collections::{BTreeMap, BTreeSet};
 
 pub type Tick = u64;
@@ -37,7 +36,15 @@ impl Timeline {
         Ok(Self { pts, eof })
     }
 
+    /// For input seeking, let the decoder resolve timestamps. Avoid a full frame
+    /// scan and a millisecond-size lookup table on multi-hour sources.
+    pub fn continuous(eof: Tick) -> Result<Self, PlanError> {
+        if eof == 0 { return Err(PlanError::InvalidTimeline); }
+        Ok(Self { pts: Vec::new(), eof })
+    }
+
     fn ceil_boundary(&self, tick: Tick) -> Tick {
+        if self.pts.is_empty() {return tick;}
         let i = self.pts.partition_point(|p| *p < tick);
         self.pts.get(i).copied().unwrap_or(self.eof)
     }
@@ -108,11 +115,9 @@ fn make_group(profile: String, indices: Vec<usize>, clips: &[PlannedClip], eof: 
         events.push((span.end, false));
         boundaries.insert(span.start);
         boundaries.insert(span.end);
-        if let Some(last) = read_windows.last_mut() {
-            if span.start <= last.end {
+        if let Some(last) = read_windows.last_mut().filter(|w| span.start <= w.end) {
                 last.end = last.end.max(span.end);
                 continue;
-            }
         }
         read_windows.push(span);
     }
