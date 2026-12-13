@@ -54,7 +54,7 @@
 
 ## Из исходников
 
-Нужны Rust с поддержкой Edition 2024, FFmpeg и ffprobe с libx264, AAC и libass. В Linux для диалогов выбора файлов используется zenity, можно ввести путь вручную. В Windows диалог открывается через Windows PowerShell. Интерфейс встроен в исполняемый файл.
+Нужны Rust 1.88 или новее, FFmpeg и ffprobe с libx264, AAC и libass. В Linux для диалогов выбора файлов используется zenity, можно ввести путь вручную. В Windows диалог открывается через Windows PowerShell. Интерфейс встроен в исполняемый файл.
 
 ```sh
 cargo build --locked --release

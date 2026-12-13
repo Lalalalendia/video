@@ -14,7 +14,8 @@ jobs:
           persist-credentials: false
       - run: node --test tests/core.test.mjs
       - run: cargo test --release --locked
-      - run: cargo clippy --locked --all-targets
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
       - run: ./scripts/get-ffmpeg.ps1
       - run: cargo build --release --locked
       - name: Test full Windows kit

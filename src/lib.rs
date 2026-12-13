@@ -39,12 +39,19 @@ impl Timeline {
     /// For input seeking, let the decoder resolve timestamps. Avoid a full frame
     /// scan and a millisecond-size lookup table on multi-hour sources.
     pub fn continuous(eof: Tick) -> Result<Self, PlanError> {
-        if eof == 0 { return Err(PlanError::InvalidTimeline); }
-        Ok(Self { pts: Vec::new(), eof })
+        if eof == 0 {
+            return Err(PlanError::InvalidTimeline);
+        }
+        Ok(Self {
+            pts: Vec::new(),
+            eof,
+        })
     }
 
     fn ceil_boundary(&self, tick: Tick) -> Tick {
-        if self.pts.is_empty() {return tick;}
+        if self.pts.is_empty() {
+            return tick;
+        }
         let i = self.pts.partition_point(|p| *p < tick);
         self.pts.get(i).copied().unwrap_or(self.eof)
     }
@@ -116,8 +123,8 @@ fn make_group(profile: String, indices: Vec<usize>, clips: &[PlannedClip], eof: 
         boundaries.insert(span.start);
         boundaries.insert(span.end);
         if let Some(last) = read_windows.last_mut().filter(|w| span.start <= w.end) {
-                last.end = last.end.max(span.end);
-                continue;
+            last.end = last.end.max(span.end);
+            continue;
         }
         read_windows.push(span);
     }
@@ -131,13 +138,29 @@ fn make_group(profile: String, indices: Vec<usize>, clips: &[PlannedClip], eof: 
             active -= 1;
         }
     }
-    let union_ticks = read_windows.iter().map(|s| u128::from(s.end - s.start)).sum();
+    let union_ticks = read_windows
+        .iter()
+        .map(|s| u128::from(s.end - s.start))
+        .sum();
     let boundaries: Vec<Tick> = boundaries.into_iter().collect();
     let candidate_keyframes = boundaries.iter().copied().filter(|&t| t < eof).collect();
-    GroupPlan { profile, clip_indices: indices, read_windows, boundaries, candidate_keyframes, total_ticks, union_ticks, peak_active }
+    GroupPlan {
+        profile,
+        clip_indices: indices,
+        read_windows,
+        boundaries,
+        candidate_keyframes,
+        total_ticks,
+        union_ticks,
+        peak_active,
+    }
 }
 
-pub fn plan(timeline: &Timeline, requests: &[ClipRequest], max_workers: usize) -> Result<ExportPlan, PlanError> {
+pub fn plan(
+    timeline: &Timeline,
+    requests: &[ClipRequest],
+    max_workers: usize,
+) -> Result<ExportPlan, PlanError> {
     if max_workers == 0 {
         return Err(PlanError::InvalidWorkerLimit);
     }
@@ -152,11 +175,26 @@ pub fn plan(timeline: &Timeline, requests: &[ClipRequest], max_workers: usize) -
             return Err(PlanError::EmptyProfile(r.id));
         }
         let effective = timeline.snap(r.id, r.span)?;
-        groups.entry(r.profile.clone()).or_default().push(clips.len());
-        clips.push(PlannedClip { id: r.id, requested: r.span, effective, profile: r.profile.clone() });
+        groups
+            .entry(r.profile.clone())
+            .or_default()
+            .push(clips.len());
+        clips.push(PlannedClip {
+            id: r.id,
+            requested: r.span,
+            effective,
+            profile: r.profile.clone(),
+        });
     }
-    let groups = groups.into_iter().map(|(p, indices)| make_group(p, indices, &clips, timeline.eof)).collect();
-    Ok(ExportPlan { worker_limit: max_workers.min(clips.len()), clips, groups })
+    let groups = groups
+        .into_iter()
+        .map(|(p, indices)| make_group(p, indices, &clips, timeline.eof))
+        .collect();
+    Ok(ExportPlan {
+        worker_limit: max_workers.min(clips.len()),
+        clips,
+        groups,
+    })
 }
 
 #[cfg(test)]
