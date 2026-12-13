@@ -48,6 +48,9 @@ impl Editor {
             "pick"=>Ok(json!(media::picker(v["folder"]==true)?)),
             "open"=>{
                 let s=Source::open(v["path"].as_str().ok_or("Введите путь к видео")?)?;
+                if let Some(expected)=v["expected"].as_u64() {
+                    if (v["exact"]==true && s.duration!=expected) || s.duration<expected {return Err("Длительность видео не совпадает с проектом.".into())}
+                }
                 let data=json!(s);
                 let preview=Arc::new(Preview::new(s)?);
                 if q.state.lock().unwrap().running {return Err("Идёт экспорт".into())}

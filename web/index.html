@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ReelForge · Монтаж рилсов</title>
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><svg viewBox="0 0 34 32" width="32" height="32" aria-hidden="true"><path fill="currentColor" d="M1 8Q1 3 6 3H17L11 14H1ZM1 17H16L10 29H6Q1 29 1 24ZM21 3H32L26 14H15ZM20 17H26L33 29H14Z"/></svg>ReelForge</div>
+    <div id="current" class="row work">
+      <button id="replace" title="Открыть другой исходник" data-icon="folder"></button>
+      <div class="truncate"><strong id="filename"></strong><small id="meta"></small></div>
+    </div>
+    <div class="spacer"></div>
+    <div class="row work">
+      <button id="undo" data-icon="undo" title="Отменить • Ctrl Z"></button>
+      <button id="redo" data-icon="redo" title="Повторить • Ctrl Y"></button>
+      <button id="project" data-icon="save" title="Скачать проект JSON">Проект</button>
+      <button id="last" data-icon="history" hidden title="Последний экспорт"></button><button id="export" class="primary" data-icon="upload">Экспорт</button>
+    </div>
+    <button id="quit" data-icon="power" title="Закрыть ReelForge"></button>
+  </header>
+  <main id="welcome">
+    <article>
+      <section>
+        <div class="eyebrow"><span></span> Локальная монтажная</div>
+        <h1>Из одного видео<br>в серию <em>рилсов.</em></h1>
+        <p>Отметьте моменты, настройте вертикальный кадр и сохраните всю серию в MP4.</p>
+        <div class="row"><button id="open" class="primary" data-icon="folder">Открыть видео</button>
+        <button id="link" data-icon="link">Путь или ссылка</button></div>
+        <button class="plain" id="load" data-icon="file">Открыть проект</button>
+        <button id="resume" class="plain" data-icon="history" hidden></button>
+      </section>
+      <div class="hero">
+        <svg viewBox="0 0 540 430" role="img" aria-label="Выбор вертикального фрагмента горного пейзажа из горизонтального кадра">
+          <defs>
+            <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#473e67"/><stop offset=".35" stop-color="#c57885"/><stop offset=".67" stop-color="#ffaa6a"/><stop offset="1" stop-color="#ffe29d"/></linearGradient>
+            <linearGradient id="earth" x2="0" y2="1"><stop stop-color="#774256"/><stop offset="1" stop-color="#2b243b"/></linearGradient>
+            <clipPath id="frame"><rect x="14" y="71" width="512" height="288" rx="14"/></clipPath>
+            <g id="tree" fill="#211e34"><path d="M0 0l-4 14h2l-5 11h3l-5 11h8v4h2v-4h8L4 25h3L2 14h2Z"/></g>
+          </defs>
+          <g clip-path="url(#frame)">
+            <path fill="url(#sky)" d="M14 71h512v288H14z"/>
+            <circle cx="320" cy="181" r="52" fill="#ffdb9c"/>
+            <path d="M14 188l75-56 53 51 24-8 48 36 38-15 58 26 52-41 20 7 31-31 13 3 70-55 30 38v216H14" fill="#ab5960"/>
+            <path d="M14 146l59 42 21-4 52 41 45-30 65 34 17-3 45 21 51-23 23 3 65-48 12 3 57-40v217H14" fill="#874453"/>
+            <path d="M14 191l104 33 12-4 69 25 21-2 64 28 93-23 46-32 19 2 84-45v186H14" fill="url(#earth)"/>
+            <path d="M14 222l63 28 51 1 67 28 31-3 48 17 42-1 67-19 65-32 19 6 59-29v141H14" fill="#41304a"/>
+            <path d="M14 313l66-9 49 15 85-24 47-15 46-2 32 7 16 24 65 16 106-26v60H14" fill="#211e34"/>
+            <g fill="#15182d"><circle cx="293" cy="241" r="4.3"/><path d="M286 252l3-6h8l5 8-2 7-3-7v9l3 16h-4l-4-14-3 14h-4l3-18-1-6-4 6-1-2Z"/></g>
+            <use href="#tree" transform="translate(145 255) scale(1.6)"/><use href="#tree" transform="translate(166 240) scale(2)"/><use href="#tree" transform="translate(184 276) scale(.8)"/><use href="#tree" transform="translate(479 204) scale(2.8)"/><use href="#tree" transform="translate(441 260) scale(1.7)"/>
+            <path d="M255 154l7 3 6-5m-39 24l5 2 4-4m39-38l5 3 5-4" stroke="#48374e" fill="none" stroke-width="2"/>
+            <path d="M14 71h197v288H14zm359 0h153v288H373z" fill="#0d111b" opacity=".59"/>
+          </g>
+          <g fill="none" stroke="#fcfcfa"><rect x="211" y="71" width="162" height="288" rx="1"/><path opacity=".2" d="M265 71v288m54 0V71M211 167h162m0 96H211"/></g>
+          <path d="M210 89V70h19m126 0h19v19m0 252v19h-19m-126 0h-19v-19" stroke="#ff9668" fill="none" stroke-width="4"/>
+          <g font-family="monospace" font-size="12" font-weight="bold"><rect x="263" y="30" width="58" height="25" rx="7" fill="#ff976b"/><text x="277" y="47" fill="#201a19">9 : 16</text><text x="34" y="104" fill="#fff">16 : 9</text></g>
+          <path stroke="#383b44" stroke-width="3" d="M18 389h505"/><path stroke="#ff976b" stroke-width="3" d="M18 389h276"/><circle fill="#ff976b" cx="294" cy="389" r="5"/>
+        </svg>
+      </div>
+    </article>
+    <footer>MP4 · MOV · MKV · WEBM · AVI <span>Обработка на вашем компьютере</span></footer>
+  </main>
+
+  <main id="studio" class="work">
+    <aside id="bin">
+      <div class="bar"><h2>Клипы <span class="badge" id="count"></span></h2><button id="new" data-icon="plus" title="Добавить клип от курсора • N"></button></div>
+      <div class="padded row"><button id="auto" data-icon="split">Автонарезка</button><button id="import" title="Импорт таймкодов" data-icon="list"></button></div>
+      <div id="list"></div>
+      <div class="bar bottom"><small id="total"></small><button class="plain" id="selectAll">Выбрать все</button></div>
+    </aside>
+    <section id="viewer">
+      <div class="bar">
+        <div class="seg" id="views"><button data-val="raw" class="active">Исходник</button><button data-val="reel">Рилс 9:16</button></div>
+        <button id="proxy" class="plain" title="Совместимый просмотр для тяжёлых файлов и неподдерживаемых кодеков">Прокси</button>
+      </div>
+      <div id="stage"><canvas id="screen"></canvas><div id="loading" hidden>Подготовка видео…</div></div>
+      <video hidden id="player" playsinline preload="auto"></video>
+      <div class="bar transport">
+        <div class="row"><button id="sound" data-icon="sound" title="Звук предпросмотра"></button>
+          <select id="speed" title="Скорость просмотра"><option value=".5">0.5×</option><option selected value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></div>
+        <div class="row">
+          <button id="prev" data-icon="prev" title="Предыдущий кадр • ←"></button>
+          <button id="play" data-icon="play" title="Пуск / пауза • пробел"></button>
+          <button id="next" data-icon="next" title="Следующий кадр • →"></button>
+        </div>
+        <button id="loop" data-icon="repeat" title="Проигрывать клип по кругу">Повтор</button>
+      </div>
+    </section>
+    <aside id="edit">
+      <div class="bar"><h2>Параметры</h2><div class="row"><button id="duplicate" title="Создать копию • D" data-icon="copy"></button><button id="delete" title="Удалить клип • Delete" data-icon="trash"></button></div></div>
+      <section>
+        <input id="name" aria-label="Название клипа" maxlength="150">
+        <div class="two">
+          <label>Начало <input id="start" class="mono"></label>
+          <label>Конец <input id="end" class="mono"></label>
+        </div>
+        <div class="two"><button id="setStart">Начало <kbd>I</kbd></button><button id="setEnd">Конец <kbd>O</kbd></button></div>
+      </section>
+      <section>
+        <h3>Кадрирование</h3>
+        <div class="seg" id="modes"><button data-val="crop">Кадр</button><button data-val="blur">Размытие</button><button data-val="black">Поля</button></div>
+        <div id="framing">
+          <label>Масштаб <output id="zoomVal"></output><input id="zoom" type="range" min="1" max="3" step=".01"></label>
+          <label>По горизонтали <output id="xVal"></output><input id="x" type="range" min="0" max="1" step=".001"></label>
+          <label id="vertical">По вертикали <input id="y" type="range" min="0" max="1" step=".001"></label>
+          <label class="check"><input type="checkbox" id="move"> Плавное смещение</label>
+          <label id="endPan">Позиция в конце <input id="pan" type="range" min="0" max="1" step=".001"></label>
+        </div>
+        <button class="plain" id="apply">Применить кадр ко всем</button>
+      </section>
+      <section>
+        <h3>Текст и звук</h3>
+        <input id="title" maxlength="100" placeholder="Заголовок сверху" aria-label="Заголовок">
+        <textarea id="caption" rows="2" placeholder="Подпись снизу" maxlength="180" aria-label="Подпись"></textarea>
+        <div class="row"><button class="plain" id="subs">Субтитры SRT / VTT</button><button id="clearSubs" title="Убрать субтитры" data-icon="trash"></button></div>
+        <label class="check"><input type="checkbox" id="mute"> Экспорт без звука</label>
+      </section>
+    </aside>
+    <section id="timeline">
+      <div class="bar">
+        <div class="mono"><b id="time">00:00.000</b> <span id="duration"></span></div>
+        <div class="spacer"></div>
+        <button id="wave" data-icon="wave" title="Один проход по звуку">Звук</button>
+        <button id="minus" data-icon="minus" title="Уменьшить масштаб"></button>
+        <button id="fit" title="Весь исходник">Всё</button>
+        <button id="plus" data-icon="plus" title="Увеличить масштаб"></button>
+        <button id="focus" data-icon="focus" title="Показать текущий клип"></button>
+      </div>
+      <canvas id="track"></canvas>
+      <div class="overview"><input type="range" min="0" step="1" id="scroll" aria-label="Прокрутить шкалу"></div>
+    </section>
+  </main>
+
+  <dialog id="modal">
+    <div class="bar"><h2 id="modalTitle"></h2><button id="close" data-icon="close" title="Закрыть"></button></div>
+    <div class="modalBody">
+      <section id="sourcePane">
+        <p id="prompt">Вставьте путь к файлу или прямую ссылку HTTP(S), включая временную ссылку S3.</p>
+        <input id="path" placeholder="D:\Видео\Запись.mp4 или https://…" autocomplete="off">
+        <button class="plain" id="pick" data-icon="folder">Выбрать файл</button>
+      </section>
+      <section id="autoPane">
+        <div class="two"><label>Длина, с<input type="number" id="length" min="1" value="30" step="1"></label>
+          <label>Перекрытие, с<input id="overlap" type="number" min="0" step=".1" value="0"></label></div>
+        <label class="check"><input type="checkbox" id="pauses"> Подбирать границы по паузам</label>
+        <p id="estimate"></p>
+        <label class="check"><input id="keep" type="checkbox"> Оставить существующие клипы</label>
+      </section>
+      <section id="importPane">
+        <p>Каждый интервал с новой строки. Допускаются пересечения, вложения и повторы.</p>
+        <textarea id="times" class="mono" rows="6" placeholder="00:10 — 00:45 Вступление&#10;00:25 — 00:32 Дубль&#10;32,65,Финал"></textarea>
+        <label class="check"><input id="append" type="checkbox" checked> Добавить к существующим</label>
+      </section>
+      <section id="exportPane">
+        <label>Куда сохранить<div class="row"><input id="folder"><button id="browse" data-icon="folder" title="Выбор папки"></button></div></label>
+        <div class="two">
+          <label>Размер<select id="height"><option value="1920">1080 × 1920</option><option value="1280">720 × 1280</option><option value="960">540 × 960</option></select></label>
+          <label>Качество<select id="quality"><option value="fast">Черновик</option><option value="normal" selected>Стандарт</option><option value="high">Высокое</option></select></label>
+          <label>Кодировщик<select id="encoder"><option value="cpu">CPU · x264</option><option value="nvenc">NVIDIA · NVENC</option><option value="qsv">Intel · QSV</option><option value="amf">AMD · AMF</option></select></label>
+          <label>Одновременно<select id="workers"><option>1</option><option selected>2</option><option>3</option></select></label>
+        </div>
+        <p id="summary"></p>
+      </section>
+      <section id="queuePane">
+        <div id="progress"></div>
+        <div id="jobs"></div>
+        <p id="dest"></p>
+        <div class="row"><button id="show" data-icon="folder">Открыть папку</button>
+        <button id="cancel">Остановить</button><button id="retry">Повторить ошибки</button></div>
+      </section>
+      <section id="srtPane"><p id="srtInfo"></p><label class="check"><input type="checkbox" id="srtAll" checked> Применить ко всем клипам</label>
+        <label class="check"><input type="checkbox" id="relative"> Отсчёт от начала каждого клипа</label>
+      </section>
+      <p class="error" id="error" hidden></p>
+      <button class="primary" id="confirm"></button>
+    </div>
+  </dialog>
+  <input id="json" type="file" accept=".json" hidden>
+  <input id="srt" type="file" accept=".srt,.vtt" hidden>
+  <div id="toast" role="status" hidden></div>
+</body></html>
