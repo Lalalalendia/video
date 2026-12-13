@@ -25,3 +25,10 @@ jobs:
             Cargo.lock
             target/release/reelforge
             target/release/reelforge.exe
+      - if: runner.os == 'Windows'
+        run: |
+          Copy-Item target/release/reelforge.exe dist/ReelForge.exe
+          $env:PATH = "$PWD/dist;" + $env:PATH
+          python tests/smoke.py dist/ReelForge.exe
+      - if: runner.os == 'Linux'
+        run: python3 tests/smoke.py target/release/reelforge
