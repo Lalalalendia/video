@@ -1,3 +1,4 @@
+mod karaoke;
 use crate::{
     Result,
     media::{Source, seconds},
@@ -10,6 +11,8 @@ use std::process::Command;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Cue {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub beats: Vec<u64>,
     pub start: u64,
     pub end: u64,
     pub text: String,
@@ -32,6 +35,8 @@ pub struct Clip {
     pub mute: bool,
     pub title: String,
     pub caption: String,
+    #[serde(default)]
+    pub subtitles: String,
     #[serde(default)]
     pub cues: Vec<Cue>,
 }
@@ -69,15 +74,19 @@ impl Batch {
                 || c.name.chars().count() > 150
                 || c.title.chars().count() > 100
                 || c.caption.chars().count() > 180
+                || !matches!(
+                    c.subtitles.as_str(),
+                    "" | "plain" | "highlight" | "single" | "off"
+                )
                 || !matches!(c.mode.as_str(), "crop" | "blur" | "black")
                 || !crate::focus::curve::valid(&c.motion, s.duration)
                 || !position(c.x)
                 || !position(c.y)
                 || !c.pan.is_none_or(position)
                 || !(1.0..=3.0).contains(&c.zoom)
-                || c.cues
-                    .iter()
-                    .any(|q| q.start >= q.end || q.text.chars().count() > 500)
+                || c.cues.iter().any(|q| {
+                    q.start >= q.end || q.text.chars().count() > 500 || q.beats.len() > 500
+                })
             {
                 return Err(format!("Проверьте границы и оформление клипа №{}", c.id));
             }
@@ -137,7 +146,7 @@ impl Clip {
 
     pub fn subtitles(&self) -> Option<String> {
         let mut ass = String::from(
-            "[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\nWrapStyle: 0\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Title,Arial,76,&H00FFFFFF,&H00FFFFFF,&H00101010,&H90000000,-1,0,0,0,100,100,0,0,1,5,2,8,66,66,175,1\nStyle: Sub,Arial,65,&H00FFFFFF,&H00FFFFFF,&H00101010,&H90000000,-1,0,0,0,100,100,0,0,1,5,2,2,66,66,310,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n",
+            "[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\nWrapStyle: 0\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Title,Arial,76,&H00FFFFFF,&H00FFFFFF,&H00101010,&H90000000,-1,0,0,0,100,100,0,0,1,5,2,8,66,66,175,1\nStyle: Sub,Arial,65,&H00FFFFFF,&H00FFFFFF,&H00101010,&H90000000,-1,0,0,0,100,100,0,0,1,5,2,2,66,66,310,1\nStyle: Highlight,Arial,75,&H00FFFFFF,&H00FFFFFF,&H00101010,&H90000000,-1,0,0,0,100,100,0,0,1,6,2,2,66,66,310,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n",
         );
         let mut used = false;
         let mut emit = |a: u64, b: u64, style: &str, text: &str| {
@@ -150,15 +159,19 @@ impl Clip {
                     "Dialogue: 0,{},{},{style},,0,0,0,,{}",
                     ass_time(a - self.start),
                     ass_time(b - self.start),
-                    line(text)
+                    text
                 )
                 .unwrap();
             }
         };
-        emit(self.start, self.end, "Title", &self.title);
-        emit(self.start, self.end, "Sub", &self.caption);
+        emit(self.start, self.end, "Title", &line(&self.title));
+        emit(self.start, self.end, "Sub", &line(&self.caption));
         for q in &self.cues {
-            emit(q.start, q.end, "Sub", &q.text);
+            match self.subtitles.as_str() {
+                "off" => break,
+                "single" | "highlight" => q.highlight(self.subtitles == "single", &mut emit),
+                _ => emit(q.start, q.end, "Sub", &line(&q.text)),
+            }
         }
         used.then_some(ass)
     }

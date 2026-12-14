@@ -1,3 +1,5 @@
+import {speakerControls,turnButtons} from './analysis.js';
+import {aligned,paintWords} from './words.js';
 import {followControls} from './follow.js';
 import {createPanel} from './panel.js';
 import {cueIndex,normalizeTrack} from './moments.js';
@@ -84,16 +86,23 @@ const panel=createPanel({$,api,dialog,seg,icon,click,error,notify,source:()=>sou
   track:()=>transcript,seen:()=>speechSeen,install,preview,stopPreview,getWave,addSet,
   edit(id,text){
     checkpoint();
-    transcript=transcript.slice();transcript[id]={...transcript[id],text};
+    transcript=transcript.slice();transcript[id]={...transcript[id],text,beats:undefined};
     lookup=cueIndex(transcript);changed();
   }
 });
 click('backToPicks',()=>panel.open());
 followControls({$,api,dialog,click,notify,error,source:()=>source,active,stopPreview,
   apply(motion){
-    checkpoint();active().motion=motion;
+    checkpoint();active().motion=motion;delete active().turns;
     if(motion.length){seek(active().start);setView('reel');}
     inspector();changed();
+  }
+});
+speakerControls({$,api,dialog,click,notify,source:()=>source,active,selected,stopPreview,
+  apply(items){
+    checkpoint();
+    for(const {c,motion,turns} of items)Object.assign(c,{motion,turns,mode:'crop'});
+    choose(clips.indexOf(items[0].c));setView('reel');
   }
 });
 // Reuse the immutable source track across undo steps, including long transcripts.
@@ -159,6 +168,7 @@ function newClip(start,end,base={},name){
   const id=++seq;
   return {id,name:name||'Клип '+String(id).padStart(2,'0'),start,end,mode:base.mode||'crop',x:base.x??.5,y:base.y??.5,
     zoom:base.zoom??1,pan:base.pan??null,title:'',caption:'',mute:base.mute||false,selected:true,
+    subtitles:base.subtitles||'highlight',
     follow:transcript.length?true:undefined,
     cues:transcript.length?[]:(base.cues||[]).filter(q=>q.start<end&&q.end>start)};
 }
@@ -174,7 +184,8 @@ function importProject(p,duration){
       c.cues.some(q=>!Number.isSafeInteger(q.start)||q.start<0||!Number.isSafeInteger(q.end)||q.end<=q.start||typeof q.text!=='string'))
       throw Error('Ошибка параметров клипа в проекте');
     ids.add(c.id);
-    return {...c,selected:c.selected!==false};
+    if(c.subtitles&&!['highlight','single','plain','off'].includes(c.subtitles))throw Error('Неизвестный стиль');
+    return {...c,subtitles:c.subtitles||'plain',selected:c.selected!==false};
   });
 }
 async function openFile(path,p=null,existing=null){
@@ -265,9 +276,13 @@ function inspector(){
   $('move').checked=c.pan!==null; $('pan').value=c.pan??c.x;
   $('start').value=clock(c.start);$('end').value=clock(c.end);
   $('delete').disabled=clips.length===1;
-  const n=cuesFor(c).length;
+  const cues=cuesFor(c),n=cues.length;
+  $('subtitleMode').value=c.subtitles;
+  $('wordHint').hidden=!n||c.subtitles==='plain'||c.subtitles==='off';
+  $('wordHint').textContent=cues.every(aligned)?'Время слов взято из расшифровки.':'Для реплик без меток время слов рассчитано приблизительно.';
   $('clearSubs').hidden=!n&&!c.follow;
   $('subs').textContent=n||c.follow?'Субтитры · '+n:'Субтитры SRT / VTT';
+  turnButtons($('turns'),c,t=>{pause();setView('reel');seek(t);});
   seg('modes',c.mode); framing();
 }
 function framing(){
@@ -277,8 +292,10 @@ function framing(){
   $('xVal').textContent=Math.round(c.x*100)+'%';
   const tracked=!!c.motion?.length;
   $('follow').hidden=source.width<source.height;
+  $('speaker').disabled=!source.audio||source.width<source.height;
+  $('speaker').title=$('speaker').disabled?'Нужно горизонтальное видео со звуком':'Автоматически выбрать говорящего';
   $('unfollow').hidden=$('focusDetails').hidden=!tracked;
-  $('focusDetails').textContent=tracked?'Ведение включено · точек '+c.motion.length:'';
+  $('focusDetails').textContent=tracked?(c.turns?.length?'По говорящему · планов '+c.turns.length:'Ведение включено · точек '+c.motion.length):'';
   $('x').disabled=$('move').disabled=tracked;
   $('apply').disabled=tracked&&c.mode==='crop';
   if(tracked)$('xVal').textContent='Авто';
@@ -315,7 +332,7 @@ click('apply',()=>{
   checkpoint();
   for(const c of clips){
     for(const k of ['mode','x','y','zoom','pan'])c[k]=active()[k];
-    if(active().mode==='crop')c.motion=[];
+    if(active().mode==='crop'){c.motion=[];delete c.turns;}
   }
   changed();notify('Кадр применён ко всем клипам');
 });
@@ -467,8 +484,12 @@ function draw(){
       const k=Math.min(1080/w,1920/h);ctx.drawImage(player,(1080-w*k)/2,(1920-h*k)/2,w*k,h*k);
     }
     textOverlay(ctx,c.title,true,71);
-    const subs=(c.follow?lookup(time,time+1):c.cues.filter(q=>q.start<=time&&time<q.end)).map(q=>q.text);
-    textOverlay(ctx,[...subs,c.caption].filter(Boolean).join('\n'),false,60);
+    const subs=c.subtitles==='off'?[]:c.follow?lookup(time,time+1):c.cues.filter(q=>q.start<=time&&time<q.end);
+    if(c.subtitles==='plain')textOverlay(ctx,[...subs.map(q=>q.text),c.caption].filter(Boolean).join('\n'),false,60);
+    else{
+      textOverlay(ctx,c.caption,false,60);
+      paintWords(ctx,subs,time,c.subtitles,c.caption);
+    }
   }
 }
 let drag=null;
@@ -614,6 +635,13 @@ click('auto',()=>{
 click('import',()=>dialog('import','Таймкоды','Добавить клипы',()=>{
   addSet(intervals($('times').value,source.duration),$('append').checked);
 }));
+$('subtitleMode').onchange=e=>{
+  checkpoint();active().subtitles=e.target.value;inspector();setView('reel');changed();
+};
+click('copyMode',()=>{
+  checkpoint();for(const c of clips)c.subtitles=active().subtitles;
+  changed();notify('Стиль субтитров применён ко всей серии');
+});
 click('subs',()=>$('srt').click());
 $('srt').onchange=async e=>{
   try{

@@ -1,3 +1,4 @@
+import {aligned} from './words.js';
 import {clamp} from './core.js';
 
 const normalized = s => s.toLowerCase().replaceAll('ё','е').replace(/\s+/gu,' ').trim();
@@ -215,9 +216,11 @@ export function normalizeTrack(rows,duration) {
     !Number.isSafeInteger(q.end) || q.start<0 || q.end<=q.start ||
     typeof q.text!=='string' || Array.from(q.text).length>500))
     throw Error('Проверьте текст и время реплик.');
-  const track=rows.filter(q=>q.start<duration&&q.text.trim()).map(({start,end,text})=>({
-    start,end:Math.min(duration,end),text:text.trim()
-  })).sort((a,b)=>a.start-b.start);
+  const track=rows.filter(q=>q.start<duration&&q.text.trim()).map(q=>{
+    const row={start:q.start,end:Math.min(duration,q.end),text:q.text.trim()};
+    if(aligned({...row,beats:q.beats}))row.beats=q.beats;
+    return row;
+  }).sort((a,b)=>a.start-b.start);
   if(rows.length&&!track.length)throw Error('Реплик в пределах видео нет.');
   return track;
 }

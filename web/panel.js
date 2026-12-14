@@ -1,3 +1,4 @@
+import {analyze} from './analysis.js';
 import {clock, captions} from './core.js';
 import {searchCues, asSrt} from './moments.js';
 
@@ -158,19 +159,22 @@ export function createPanel({$,api,dialog,seg,icon,click,error,notify,source,tra
   click('clearRange',()=>{selected.clear();renderRows();});
   click('makeRange',()=>{addSet([range()],true);$('modal').close();});
 
-  let worker=null;
+  let worker=null, meaning=null;
   function stopSearch(){
+    meaning?.abort();meaning=null;
     worker?.terminate();worker=null;$('stopPicks').hidden=true;
   }
   click('stopPicks',invalidate);
   function invalidate() {
     stopSearch();
     query++;picks=[];
-    const byText=$('strategy').value==='text';
+    const byText=$('strategy').value!=='audio',semantic=$('strategy').value==='meaning';
+    $('topics').placeholder=semantic?'О чём должен быть клип? Можно оставить пустым':'Слова через запятую, необязательно';
     $('topics').hidden=!byText;
     $('candidateList').replaceChildren();$('createTools').hidden=true;
     $('suggest').disabled=byText?!track().length:!source().audio;
     $('momentInfo').textContent=byText?(track().length?
+      semantic?'Опишите тему своими словами. Без запроса редактор подберёт разные темы из расшифровки.':
       'Поиск по словам, паузам и границам фраз. Длина клипа может отличаться от цели.':
       'Сначала распознайте речь или загрузите SRT / VTT на вкладке «Расшифровка».'):
       (source().audio?'Поиск участков с меняющейся громкостью. Содержание речи не учитывается.':'У исходника нет звука.');
@@ -206,6 +210,18 @@ export function createPanel({$,api,dialog,seg,icon,click,error,notify,source,tra
     try{
       const args={opts};
       $('stopPicks').hidden=false;
+      if($('strategy').value==='meaning'){
+        const controller=meaning=new AbortController();
+        const rows=track().map(({start,end,text})=>({start,end,text}));
+        const request={op:'meaning',query:opts.keywords,length:opts.length,count:opts.count,rows};
+        $('momentInfo').textContent='Запускаю локальный поиск…';
+        const found=await analyze(api,source().id,request,controller.signal,n=>{
+          if(id===query)$('momentInfo').textContent=(n<81?'Анализирую текст':'Сравниваю фрагменты')+' · '+n+'%';
+        });
+        if(id!==query)return;
+        meaning=null;stopSearch();$('suggest').disabled=false;picks=found;showPicks();
+        return;
+      }
       if($('strategy').value==='audio'){
         $('momentInfo').textContent='Анализ звука…';
         const wave=await getWave();
@@ -233,7 +249,7 @@ export function createPanel({$,api,dialog,seg,icon,click,error,notify,source,tra
   });
   function refresh(){
     selected.clear();page=0;$('findText').value='';
-    $('strategy').value=track().length||!source().audio?'text':'audio';
+    $('strategy').value=track().length||!source().audio?'meaning':'audio';
     renderRows();invalidate();setStatus(status);
   }
   function reset(){

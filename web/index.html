@@ -111,6 +111,8 @@
           <label>По горизонтали <output id="xVal"></output><input id="x" type="range" min="0" max="1" step=".001"></label>
           <label id="vertical">По вертикали <input id="y" type="range" min="0" max="1" step=".001"></label>
           <div class="row"><button id="follow" data-icon="focus">Вести объект</button><button id="unfollow" title="Отключить ведение" data-icon="close" hidden></button></div>
+          <button id="speaker" data-icon="wave">По говорящему</button>
+          <div id="turns"></div>
           <small id="focusDetails" hidden></small>
           <label class="check"><input type="checkbox" id="move"> Плавное смещение</label>
           <label id="endPan">Позиция в конце <input id="pan" type="range" min="0" max="1" step=".001"></label>
@@ -122,6 +124,12 @@
         <input id="title" maxlength="100" placeholder="Заголовок сверху" aria-label="Заголовок">
         <textarea id="caption" rows="2" placeholder="Подпись снизу" maxlength="180" aria-label="Подпись"></textarea>
         <div class="row"><button class="plain" id="subs">Субтитры SRT / VTT</button><button id="clearSubs" title="Убрать субтитры" data-icon="trash"></button></div>
+        <label>Показ субтитров<select id="subtitleMode">
+          <option value="highlight">Подсветка слова</option><option value="single">По одному слову</option>
+          <option value="plain">Целая реплика</option><option value="off">Скрыть</option>
+        </select></label>
+        <small id="wordHint" hidden></small>
+        <button id="copyMode" class="plain">Стиль для всех клипов</button>
         <label class="check"><input type="checkbox" id="mute"> Экспорт без звука</label>
       </section>
     </aside>
@@ -143,6 +151,16 @@
   <dialog id="modal">
     <div class="bar"><h2 id="modalTitle"></h2><button id="close" data-icon="close" title="Закрыть"></button></div>
     <div class="modalBody">
+      <section id="speakerPane">
+        <label>Применить к<select id="speakerSelect">
+          <option value="one">Текущий клип</option>
+          <option id="speakerBatch" value="batch">Отмеченные клипы</option>
+        </select></label>
+        <p id="speakerInfo" role="status"></p>
+        <progress id="speakerMeter" max="100" hidden></progress>
+        <button id="runSpeaker" class="primary">Определить говорящего</button>
+        <button id="stopSpeaker" hidden>Остановить</button>
+      </section>
       <section id="followPane">
         <p id="focusInfo"></p>
         <canvas id="aimFrame" hidden></canvas>
@@ -182,11 +200,11 @@
         </div>
         <div id="findPanel" hidden>
           <div class="planGrid">
-            <label>Отбор<select id="strategy"><option value="text">По репликам</option><option value="audio">По звуку</option></select></label>
+            <label>Отбор<select id="strategy"><option value="meaning">По смыслу</option><option value="text">По словам</option><option value="audio">По звуку</option></select></label>
             <label>Цель, с<input id="aim" type="number" min="3" max="180" value="30"></label>
             <label>До скольких клипов<input id="limit" type="number" min="1" max="50" value="5"></label>
           </div>
-          <div class="row wide"><input id="topics" placeholder="Темы через запятую, необязательно" aria-label="Темы">
+          <div class="row wide"><input id="topics" maxlength="500" placeholder="Темы через запятую, необязательно" aria-label="Темы">
             <button id="suggest" data-icon="search" class="primary">Найти моменты</button></div>
           <div class="row"><p id="momentInfo" role="status"></p><div class="spacer"></div><button hidden id="stopPicks">Отменить поиск</button></div>
           <div id="candidateList"></div>

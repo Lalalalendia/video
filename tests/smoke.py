@@ -94,6 +94,8 @@ if __name__ == "__main__":
             check(pathlib.Path(tmp))
             from motion import verify_motion
             verify_motion(pathlib.Path(tmp),post,wait,ff)
+            from highlight import verify_highlight
+            verify_highlight(pathlib.Path(tmp),post,wait,ff)
             post("quit")
             assert proc.wait(timeout=10)==0
         finally:

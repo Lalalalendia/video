@@ -1,3 +1,4 @@
+mod analysis;
 mod focus;
 mod media;
 mod preview;
@@ -75,10 +76,9 @@ impl Editor {
                     return Err("Идёт экспорт".into());
                 }
                 let mut active = self.active.lock().unwrap();
-                if active
-                    .as_ref()
-                    .is_some_and(|p| p.speech.running() || p.focus.running())
-                {
+                if active.as_ref().is_some_and(|p| {
+                    p.speech.running() || p.focus.running() || p.analysis.running()
+                }) {
                     return Err("Сначала завершите или остановите анализ".into());
                 }
                 *active = Some(preview);
@@ -102,6 +102,22 @@ impl Editor {
                 .source(id)?
                 .speech
                 .result(v["job"].as_str().unwrap_or("")),
+            "analysis/start" => {
+                let active = self.active.lock().unwrap();
+                let p = active
+                    .as_ref()
+                    .filter(|p| p.source.id == id)
+                    .ok_or("Источник изменился")?;
+                analysis::Analysis::start(p.clone(), v)
+            }
+            "analysis/status" | "analysis/stop" => {
+                let p = self.source(id)?;
+                p.analysis.status(
+                    v["job"].as_str().unwrap_or(""),
+                    &p.cache.0,
+                    route == "analysis/stop",
+                )
+            }
             "focus/frame" => crate::focus::frame(
                 &self.source(id)?.source,
                 v["start"].as_u64().ok_or("Нет времени")?,
@@ -159,13 +175,9 @@ impl Editor {
                 if q.state.lock().unwrap().running {
                     return Err("Сначала завершите экспорт".into());
                 }
-                if self
-                    .active
-                    .lock()
-                    .unwrap()
-                    .as_ref()
-                    .is_some_and(|p| p.speech.running() || p.focus.running())
-                {
+                if self.active.lock().unwrap().as_ref().is_some_and(|p| {
+                    p.speech.running() || p.focus.running() || p.analysis.running()
+                }) {
                     return Err("Сначала завершите или остановите анализ".into());
                 }
                 self.exit.store(true, Ordering::SeqCst);
@@ -224,6 +236,14 @@ impl Editor {
                 "follow.js" => (
                     "text/javascript",
                     include_str!("../web/follow.js").to_string(),
+                ),
+                "words.js" => (
+                    "text/javascript",
+                    include_str!("../web/words.js").to_string(),
+                ),
+                "analysis.js" => (
+                    "text/javascript",
+                    include_str!("../web/analysis.js").to_string(),
                 ),
                 "panel.js" => (
                     "text/javascript",
@@ -304,12 +324,9 @@ fn run() -> Result<()> {
         if editor.exit.load(Ordering::SeqCst)
             || (last.elapsed().as_secs() > 7200
                 && !editor.queue.state.lock().unwrap().running
-                && !editor
-                    .active
-                    .lock()
-                    .unwrap()
-                    .as_ref()
-                    .is_some_and(|p| p.speech.running() || p.focus.running()))
+                && !editor.active.lock().unwrap().as_ref().is_some_and(|p| {
+                    p.speech.running() || p.focus.running() || p.analysis.running()
+                }))
         {
             break;
         }

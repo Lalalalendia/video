@@ -102,3 +102,18 @@ test('multi-row keyword and exact end of phrase',()=>{
   assert.match(picks[0].reason,/первая съемка/);
   assert.deepEqual(speechMoments(rows,{...options,keywords:'первая съемка',length:3000}),[]);
 });
+
+import {phrase,aligned} from '../web/words.js';
+test('Whisper offsets, clip trims and weighted SRT fallback',()=>{
+  const q={start:700,end:3600,text:'Мой первый ролик уже готов',beats:[800,1300,2200,2830,3100]};
+  assert.deepEqual(normalizeTrack([q],3600),[q]);
+  assert.equal(phrase(q,799),null);
+  assert.deepEqual(phrase(q,1300),{words:['Мой','первый','ролик','уже'],hot:1});
+  assert.deepEqual(phrase(q,2830,true),{words:['уже'],hot:0});
+  assert.deepEqual(phrase(q,3250),{words:['готов'],hot:0});
+  assert.equal(phrase(q,3600),null);
+  const edit={...q,text:'я иду',start:100,end:2100};
+  assert.ok(!aligned(edit));
+  assert.equal(phrase(edit,765).hot,0);
+  assert.equal(phrase(edit,766).hot,1);
+});

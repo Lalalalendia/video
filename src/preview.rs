@@ -13,7 +13,8 @@ pub struct Preview {
     pub source: Source,
     pub focus: crate::focus::Focus,
     pub speech: crate::speech::Speech,
-    cache: Scratch,
+    pub cache: Scratch,
+    pub analysis: crate::analysis::Analysis,
     building: Mutex<()>,
     audio: Mutex<Option<Vec<u8>>>,
 }
@@ -22,6 +23,7 @@ impl Preview {
     pub fn new(source: Source) -> Result<Self> {
         Ok(Self {
             source,
+            analysis: Default::default(),
             focus: Default::default(),
             speech: Default::default(),
             cache: Scratch::new(&std::env::temp_dir())?,

@@ -113,6 +113,7 @@ def exercise(page, url, root, source):
         click("downloadTrack")
     assert "экспозиции" in dl.value.path().read_text(encoding="utf-8")
     click("findTab")
+    page.select_option("#strategy","text")
     page.fill("#topics","экспозиции")
     page.fill("#aim","10")
     click("suggest")
@@ -136,6 +137,35 @@ def exercise(page, url, root, source):
     click("moments")
     expect(page.locator(".cue textarea").nth(1)).to_have_value("Проверим настройки экспозиции.")
     click("close")
+
+    if Path("dist/intelligence/semantic.onnx").exists():
+        srt.write_text("1\n00:00:00,000 --> 00:00:05,000\nЗа окном уже давно пошёл снег.\n\n"
+                       "2\n00:00:06,000 --> 00:00:11,000\nСпособы экономить деньги и тратить меньше.\n\n"
+                       "3\n00:00:12,000 --> 00:00:17,000\nФутболисты вышли на поле.\n",encoding="utf-8")
+        click("moments")
+        page.set_input_files("#wholeSrt",srt)
+        expect(page.locator(".cue textarea").first).to_have_value("За окном уже давно пошёл снег.")
+        click("findTab")
+        page.select_option("#strategy","meaning")
+        page.fill("#aim","5")
+        page.fill("#limit","1")
+        page.fill("#topics","Как уменьшить расходы?")
+        click("suggest")
+        expect(page.locator(".moment p")).to_contain_text("экономить",timeout=60000)
+        shot("semantic")
+        page.fill("#topics","")
+        click("suggest")
+        expect(page.locator(".moment")).to_have_count(1,timeout=60000)
+        page.fill("#topics","Как уменьшить расходы?")
+        click("suggest")
+        expect(page.locator(".moment p")).to_contain_text("экономить",timeout=60000)
+        click("addPicks")
+        expect(page.locator("#start")).to_have_value("00:06.000")
+        page.select_option("#subtitleMode","single")
+        click("copyMode")
+        with page.expect_download() as dl:
+            click("project")
+        assert all(c["subtitles"]=="single" for c in json.loads(dl.value.path().read_bytes())["clips"])
 
     def voice(wav, language, cancel):
         video=root/("Звук "+language+".mp4")
@@ -161,6 +191,11 @@ def exercise(page, url, root, source):
     if Path("whisper-src/samples/jfk.wav").exists():
         assert "country" in voice("whisper-src/samples/jfk.wav","en",True)
         click("close")
+        with page.expect_download() as dl:
+            click("project")
+        timed=json.loads(dl.value.path().read_bytes())["transcript"]
+        print("Token timestamps",[(q["start"],q.get("beats",[])) for q in timed])
+        assert any(len(q.get("beats",[]))>=2 for q in timed)
         if Path("sample-ru.wav").exists():
             words=voice("sample-ru.wav","ru",False)
             assert any(word in words for word in ("сегодня","погода","город","завтра","солнце"))
@@ -198,6 +233,30 @@ def exercise(page, url, root, source):
     expect(page.locator("#focusDetails")).to_be_visible()
     click("unfollow")
     expect(page.locator("#x")).to_be_enabled()
+    if Path("dialogue.avi").exists():
+        source=root/"dialogue.mp4"
+        sp.check_call(["ffmpeg","-v","error","-i","dialogue.avi","-c:v","libx264","-pix_fmt","yuv420p",
+                       "-preset","veryfast","-c:a","aac","-movflags","+faststart",str(source)])
+        click("replace")
+        page.fill("#path",str(source))
+        confirm()
+        click("speaker")
+        click("runSpeaker")
+        expect(page.locator("dialog")).to_be_hidden(timeout=120000)
+        expect(page.locator("#turns button").first).to_be_visible()
+        page.locator("#turns button").first.click()
+        with page.expect_download() as dl:
+            click("project")
+        clip=json.loads(dl.value.path().read_bytes())["clips"][0]
+        print("Speaker turns",clip["turns"],"motion points",len(clip["motion"]))
+        assert len(clip["turns"])>=2 and len(clip["motion"])>=2
+        click("export")
+        page.select_option("#height","960")
+        click("confirm")
+        expect(page.locator("#progress")).to_have_text("Завершено · 1 из 1", timeout=90000)
+        click("close")
+        click("undo")
+        expect(page.locator("#turns button")).to_have_count(0)
     assert not failures,failures
     click("quit")
 

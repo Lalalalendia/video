@@ -11,7 +11,7 @@ pub fn valid(keys: &[Key], duration: u64) -> bool {
         && keys.windows(2).all(|p| p[1].0 > p[0].0)
 }
 
-pub(super) fn smooth(samples: &[f64], start: u64) -> Vec<Key> {
+pub(crate) fn smooth(samples: &[f64], start: u64) -> Vec<Key> {
     let n = samples.len();
     let mut positions = Vec::with_capacity(n);
     for i in 0..n {

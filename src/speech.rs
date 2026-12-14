@@ -1,4 +1,5 @@
 //! A single cancellable offline transcription per open source.
+mod timing;
 mod worker;
 use crate::{Result, media::Source, nonce, recipe::Cue};
 use serde::Serialize;

@@ -52,6 +52,8 @@ struct Transcript {
 }
 #[derive(Deserialize)]
 struct Segment {
+    #[serde(default)]
+    tokens: Vec<super::timing::Token>,
     offsets: Offsets,
     text: String,
 }
@@ -84,6 +86,7 @@ fn unpack(bytes: &[u8], start: u64, end: u64, duration: u64, cues: &mut Vec<Cue>
         }
         if a < b {
             cues.push(Cue {
+                beats: super::timing::starts(&seg.tokens, text, origin, a, b),
                 start: a,
                 end: b,
                 text: text.chars().take(500).collect(),
@@ -209,7 +212,7 @@ impl Speech {
                     &threads,
                     "-bs",
                     "1",
-                    "-oj",
+                    "-ojf",
                     "-of",
                     "out",
                     "-pp",

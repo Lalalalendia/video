@@ -175,3 +175,10 @@ dialog h2{font-size:17px}
 #follow{flex:1;background:var(--dim);color:#ffb18e}
 #focusDetails{color:var(--accent)}
 #framing label:has(input:disabled){opacity:.52}
+#speaker{background:var(--dim);color:#ffb18e;width:100%}
+#speakerMeter{width:100%;accent-color:var(--accent)}
+#turns:empty{display:none}
+#turns{display:flex;flex-wrap:wrap;gap:4px;max-height:92px;overflow:auto}
+#turns button{font:12px Consolas,monospace;padding:4px 8px;min-height:26px}
+#wordHint{font-size:12px;line-height:1.45}
+#copyMode{font-size:12px}
