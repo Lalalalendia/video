@@ -111,7 +111,10 @@ aside{min-height:0;display:flex;flex-direction:column}
 #timeline .bar{padding:5px 0;gap:5px;min-height:42px}
 #timeline button{font-size:12px;min-height:30px}
 #duration{color:var(--muted);font-size:12px}
-#track{width:100%;flex:1;min-height:0;cursor:crosshair;touch-action:none}
+#ruler{position:relative;flex:1;min-height:0;overflow:hidden}
+#playhead{pointer-events:none;position:absolute;top:15px;bottom:0;left:-1px;width:2px;background:white;will-change:transform}
+#playhead::before{content:"";position:absolute;left:-4px;top:-1px;border:5px solid transparent;border-top:8px solid white}
+#track{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;touch-action:none}
 .overview{height:18px}
 #scroll{margin:2px 0;accent-color:#9397a5}
 dialog{background:var(--panel);color:var(--ink);border:1px solid #373941;border-radius:16px;padding:0;width:min(460px,94vw);max-height:92dvh;box-shadow:0 20px 100px #0008}
@@ -166,3 +169,9 @@ dialog h2{font-size:17px}
 #findPanel .wide:has(input[hidden]) button{width:100%}
 #bin .padded:has(#auto){padding-bottom:8px}
 @media(max-width:620px){#momentsPane .wide,#createTools{flex-wrap:wrap}#momentsPane .wide input,#momentsPane .wide select{min-width:150px}.planGrid{grid-template-columns:1fr 1fr}.planGrid label:first-child{grid-column:span 2}}
+#modal:has(#followPane:not([hidden])){width:min(630px,95vw)}
+#aimFrame{width:100%;height:auto;cursor:crosshair;touch-action:none;border-radius:6px}
+#focusMeter{width:100%;accent-color:var(--accent)}
+#follow{flex:1;background:var(--dim);color:#ffb18e}
+#focusDetails{color:var(--accent)}
+#framing label:has(input:disabled){opacity:.52}

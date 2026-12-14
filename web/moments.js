@@ -4,8 +4,6 @@ const normalized = s => s.toLowerCase().replaceAll('ё','е').replace(/\s+/gu,' 
 const stop = /[.!?…。！？][»”"')\]]*$/u;
 const hook = /^(почему|зачем|когда|сколько|что если|как |главн|вот |никогда|секрет|проблем|ошибк|представ|оказывается|на самом деле|how |why |what if|imagine|never |here.s )/iu;
 const filler = /^(?:ну|эм|ээ|типа|значит|как бы|uh|um|so)[ ,.…]/iu;
-const tokenize = text => normalized(text).match(/[\p{L}\d]+/gu) || [];
-
 export function searchCues(cues, query) {
   const match=normalized(query);
   return cues.map((q,id)=>({q,id})).filter(({q})=>!match||normalized(q.text).includes(match));
@@ -37,19 +35,24 @@ export function cueIndex(cues) {
   };
 }
 
-function rank(list,count) {
+function rank(list,count,rows) {
   const kept=[];
   list.sort((a,b)=>b.score-a.score||a.start-b.start);
   for(const item of list) {
     if(kept.some(c=>c.start<item.end&&item.start<c.end))continue;
-    if(item.words?.size>=5 && kept.some(c=>{
+    if(rows){
+      item.words=new Set();
+      for(let j=item.i;j<=item.j;j++)for(const id of rows[j].ids)item.words.add(id);
+    }
+    if(item.distinct>=5 && kept.some(c=>{
       let common=0;
       for(const token of item.words)if(c.words.has(token))common++;
       return common/Math.max(c.words.size,item.words.size)>.78;
-    }))continue;
+    })){item.words=null;continue;}
     kept.push(item);
     if(kept.length>=count)break;
   }
+  if(rows)return kept;
   return kept.map(({start,end,name,reason,excerpt})=>({start,end,name,reason,excerpt}));
 }
 
@@ -58,21 +61,66 @@ function options({duration,length,count}) {
     throw Error('Укажите длительность от 3 до 180 с и количество от 1 до 50.');
 }
 
-export function speechMoments(cues,opts) {
+// Normalize and tokenize each cue just once. Rows share numeric token IDs.
+// The joined search text also supports a phrase spanning several subtitle rows.
+function indexRows(cues,duration,keywords){
+  let offset=0;
+  const vocab=new Map();
+  const rows=cues.filter(q=>q.start<duration&&q.end>0&&q.text.trim()).map(q=>{
+    const text=q.text.trim().replace(/\s+/gu,' '), lower=normalized(text);
+    const ids=(lower.match(/[\p{L}\d]+/gu)||[]).map(word=>{
+      if(!vocab.has(word))vocab.set(word,vocab.size);
+      return vocab.get(word);
+    });
+    const row={start:Math.max(0,q.start),end:Math.min(duration,q.end),text,lower,offset,ids,
+      question:text.includes('?'),number:/\d/.test(text),stop:stop.test(text)};
+    offset+=lower.length+1;
+    return row;
+  });
+  const joined=keywords.length?rows.map(r=>r.lower).join(' '):'';
+  const ends=keywords.map(word=>{
+    const result=new Float64Array(rows.length);
+    let at=-1;
+    for(let i=0;i<rows.length;i++){
+      if(at<rows[i].offset){
+        at=joined.indexOf(word,rows[i].offset);
+        if(at===-1)at=Infinity;
+      }
+      result[i]=at+word.length;
+    }
+    return result;
+  });
+  return {rows,ends,seen:new Uint32Array(vocab.size)};
+}
+
+function describe(item,rows,keywords){
+  const {i,j,hit,lead,question,cleanStart,cleanEnd}=item;
+  const body=rows.slice(i,j+1).map(r=>r.text).join(' ');
+  const reason=[];
+  if(hit!==-1)reason.push('Тема «'+keywords[hit]+'»');
+  if(lead)reason.push('Вопрос или акцент в начале');
+  else if(question)reason.push('Есть вопрос');
+  if(cleanStart&&cleanEnd)reason.push('Границы по репликам');
+  if(!reason.length)reason.push('Связный участок речи');
+  return {start:item.start,end:item.end,name:body.slice(0,64).trim(),
+    reason:reason.join(' · '),excerpt:body.slice(0,175)+(body.length>175?'…':'')};
+}
+
+export function speechMoments(cues,opts,progress) {
   options(opts);
   const {duration,length,count}=opts;
   const keywords=(opts.keywords||'').split(/[,;\n]/).map(normalized).filter(Boolean).slice(0,20);
-  const rows=cues.filter(q=>q.start<duration&&q.end>0&&q.text.trim()).map(q=>({
-    start:Math.max(0,q.start),end:Math.min(duration,q.end),text:q.text.trim().replace(/\s+/g,' ')
-  }));
+  const {rows,ends,seen}=indexRows(cues,duration,keywords);
   const items=[];
   const max=length*1.35;
   const min=Math.min(length*.5,duration*.55,12000);
   for(let i=0;i<rows.length;i++){
+    if(progress&&i%256===0)progress(Math.floor(i/rows.length*90));
     const first=rows[i], prev=rows[i-1];
-    const cleanStart=!prev||first.start-prev.end>=470||stop.test(prev.text);
-    const lead=hook.test(first.text)||first.text.includes('?');
-    let best=null, body='', last=first.start, spoken=0, gaps=0;
+    const cleanStart=!prev||first.start-prev.end>=470||prev.stop;
+    const lead=hook.test(first.text)||first.question, penalty=filler.test(first.text)?1.2:0;
+    let best=null,last=first.start,spoken=0,gaps=0,distinct=0,tokens=0,chars=0;
+    let question=false,number=false;
     for(let j=i;j<rows.length&&j<i+180;j++){
       const q=rows[j];
       if(q.start-last>3200)break;
@@ -81,39 +129,40 @@ export function speechMoments(cues,opts) {
       spoken+=Math.max(0,q.end-Math.max(q.start,last));
       gaps+=Math.max(0,q.start-last-750);
       last=end;
-      body+=(body?' ':'')+q.text;
-      if(size<min||spoken<.4*size||size<100)continue;
+      question||=q.question;number||=q.number;
+      chars+=q.text.length+(j>i?1:0);
+      tokens+=q.ids.length;
+      for(const token of q.ids)if(seen[token]!==i+1){
+        seen[token]=i+1;distinct++;
+      }
+      if(size<min||spoken<.4*size||size<100||(tokens<3&&chars<10))continue;
       const next=rows[j+1];
       if(next && next.start<end && next.end>end)continue;
-      const cleanEnd=!next||next.start-end>=550||stop.test(q.text);
+      const cleanEnd=!next||next.start-end>=550||q.stop;
       const target=1-Math.abs(size-length)/length;
       const base=3*target+(cleanStart?1.9:0)+(cleanEnd?2:0)+(lead?1.7:0)
-        +spoken/size-gaps/size-(filler.test(first.text)?1.2:0);
+        +spoken/size-gaps/size-penalty;
       if(best && base+2.8<best.score)continue;
-      const text=normalized(body);
-      const hits=keywords.filter(k=>text.includes(k));
-      if(keywords.length&&!hits.length)continue;
-      const tokens=tokenize(body);
-      if(tokens.length<3 && body.length<10)continue;
-      const words=new Set(tokens);
-      const variety=words.size/Math.max(1,tokens.length);
-      if(tokens.length>10&&variety<.22)continue;
-      const score=base+variety+(body.includes('?')?.65:0)+(/\d/.test(body)?.35:0)+Math.min(.8,hits.length*.4);
+      const variety=distinct/Math.max(1,tokens);
+      if(tokens>10&&variety<.22)continue;
+      let hits=0,hit=-1;
+      for(let k=0;k<ends.length;k++){
+        if(ends[k][i]>q.offset+q.lower.length)continue;
+        if(!hits)hit=k;
+        if(++hits===2)break;
+      }
+      if(keywords.length&&!hits)continue;
+      const score=base+variety+(question?.65:0)+(number?.35:0)+hits*.4;
       if(best && best.score>=score)continue;
       const start=Math.max(0,first.start-Math.min(120,Math.max(0,first.start-(prev?.end??0))/2));
       const tail=Math.min(210,Math.max(0,(next?.start??duration)-end)/2);
-      const reason=[];
-      if(hits.length)reason.push('Тема «'+hits[0]+'»');
-      if(lead)reason.push('Вопрос или акцент в начале');
-      else if(body.includes('?'))reason.push('Есть вопрос');
-      if(cleanStart&&cleanEnd)reason.push('Границы по репликам');
-      if(!reason.length)reason.push('Связный участок речи');
-      best={start:Math.floor(start),end:Math.min(duration,Math.ceil(end+tail)),name:body.slice(0,64).trim(),
-        reason:reason.join(' · '),excerpt:body.slice(0,175)+(body.length>175?'…':''),score,words};
+      best={start:Math.floor(start),end:Math.min(duration,Math.ceil(end+tail)),
+        i,j,hit,lead,question,cleanStart,cleanEnd,score,distinct};
     }
     if(best)items.push(best);
   }
-  return rank(items,count);
+  if(progress)progress(95);
+  return rank(items,count,rows).map(item=>describe(item,rows,keywords));
 }
 
 // No speech interpretation in this mode. Compare 100 ms RMS bins against the

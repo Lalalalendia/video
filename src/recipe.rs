@@ -27,6 +27,8 @@ pub struct Clip {
     pub zoom: f64,
     #[serde(default)]
     pub pan: Option<f64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub motion: Vec<crate::focus::curve::Key>,
     pub mute: bool,
     pub title: String,
     pub caption: String,
@@ -68,6 +70,7 @@ impl Batch {
                 || c.title.chars().count() > 100
                 || c.caption.chars().count() > 180
                 || !matches!(c.mode.as_str(), "crop" | "blur" | "black")
+                || !crate::focus::curve::valid(&c.motion, s.duration)
                 || !position(c.x)
                 || !position(c.y)
                 || !c.pan.is_none_or(position)
@@ -169,7 +172,9 @@ impl Clip {
             let cw = ((w as f64 * factor / 2.).round() as u32 * 2).max(2).min(sw);
             let ch = ((h as f64 * factor / 2.).round() as u32 * 2).max(2).min(sh);
             let mut x = self.x.to_string();
-            if let Some(end) = self.pan {
+            if !self.motion.is_empty() {
+                x = crate::focus::curve::expression(&self.motion, self.start, sw, cw);
+            } else if let Some(end) = self.pan {
                 x = format!(
                     "({}+({})*clip(t/{},0,1))",
                     self.x,

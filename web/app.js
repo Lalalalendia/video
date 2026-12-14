@@ -1,6 +1,7 @@
+import {followControls} from './follow.js';
 import {createPanel} from './panel.js';
 import {cueIndex,normalizeTrack} from './moments.js';
-import {clamp,clock,parseTime,intervals,captions,split,crop} from './core.js';
+import {clamp,clock,parseTime,intervals,captions,split,crop,validMotion} from './core.js';
 
 const $ = id => document.getElementById(id);
 const player=$('player'), screen=$('screen'), track=$('track'), modal=$('modal');
@@ -81,10 +82,22 @@ function preview(q){
 }
 const panel=createPanel({$,api,dialog,seg,icon,click,error,notify,source:()=>source,
   track:()=>transcript,seen:()=>speechSeen,install,preview,stopPreview,getWave,addSet,
-  edit(q,text){checkpoint();q.text=text;changed();}
+  edit(id,text){
+    checkpoint();
+    transcript=transcript.slice();transcript[id]={...transcript[id],text};
+    lookup=cueIndex(transcript);changed();
+  }
 });
 click('backToPicks',()=>panel.open());
-function snapshot(){return JSON.stringify({clips,index,transcript});}
+followControls({$,api,dialog,click,notify,error,source:()=>source,active,stopPreview,
+  apply(motion){
+    checkpoint();active().motion=motion;
+    if(motion.length){seek(active().start);setView('reel');}
+    inspector();changed();
+  }
+});
+// Reuse the immutable source track across undo steps, including long transcripts.
+function snapshot(){return {layout:JSON.stringify({clips,index}),transcript};}
 function project(){
   return {version:2,transcript,speechSeen,duration:source.duration,name:source.name,clips,index,height:$('height').value,
     encoder:$('encoder').value,quality:$('quality').value,workers:$('workers').value};
@@ -104,14 +117,26 @@ function changed(){
 }
 function checkpoint(){
   const s=snapshot();
-  if(s!==history.at(-1))history.push(s);
-  while(history.length>50 || history.length>1&&history.length*s.length>12000000)history.shift();
+  const last=history.at(-1);
+  if(last?.layout!==s.layout||last.transcript!==transcript)history.push(s);
+  let cost=0, unique=new Set();
+  for(let i=history.length-1;i>=0;i--){
+    const entry=history[i];
+    cost+=entry.layout.length;
+    if(!unique.has(entry.transcript)){
+      unique.add(entry.transcript);
+      cost+=entry.transcript.length*100;
+    }
+    if(i<history.length-1&&(cost>12000000||history.length-i>50)){history.splice(0,i+1);break;}
+  }
   future=[];
 }
 function restore(from,to){
   if(!from.length)return;
   to.push(snapshot());
-  ({clips,index,transcript}=JSON.parse(from.pop()));
+  const previous=from.pop();
+  ({clips,index}=JSON.parse(previous.layout));
+  transcript=previous.transcript;
   lookup=cueIndex(transcript);panel.refresh();
   choose(index);
 }
@@ -144,7 +169,7 @@ function importProject(p,duration){
   return p.clips.map(c=>{
     if(!Number.isSafeInteger(c.id)||c.id<1||ids.has(c.id)||!Number.isInteger(c.start)||!Number.isInteger(c.end)||
       c.start<0||c.end>duration||c.end-c.start<100 || !['crop','black','blur'].includes(c.mode) ||
-      ![c.x,c.y,c.pan??0].every(n=>Number.isFinite(n)&&n>=0&&n<=1)||!Number.isFinite(c.zoom)||c.zoom<1||c.zoom>3 ||
+      !validMotion(c.motion,duration)||![c.x,c.y,c.pan??0].every(n=>Number.isFinite(n)&&n>=0&&n<=1)||!Number.isFinite(c.zoom)||c.zoom<1||c.zoom>3 ||
       ![c.title,c.name,c.caption].every(x=>typeof x==='string')||typeof c.mute!=='boolean'||!Array.isArray(c.cues)||
       c.cues.some(q=>!Number.isSafeInteger(q.start)||q.start<0||!Number.isSafeInteger(q.end)||q.end<=q.start||typeof q.text!=='string'))
       throw Error('Ошибка параметров клипа в проекте');
@@ -250,7 +275,14 @@ function framing(){
   $('framing').hidden=c.mode!=='crop';
   $('zoomVal').textContent=Math.round(c.zoom*100)+'%';
   $('xVal').textContent=Math.round(c.x*100)+'%';
-  $('endPan').hidden=c.pan===null;
+  const tracked=!!c.motion?.length;
+  $('follow').hidden=source.width<source.height;
+  $('unfollow').hidden=$('focusDetails').hidden=!tracked;
+  $('focusDetails').textContent=tracked?'Ведение включено · точек '+c.motion.length:'';
+  $('x').disabled=$('move').disabled=tracked;
+  $('apply').disabled=tracked&&c.mode==='crop';
+  if(tracked)$('xVal').textContent='Авто';
+  $('endPan').hidden=tracked||c.pan===null;
   $('vertical').hidden=c.zoom===1&&source.width/source.height>=9/16;
 }
 function choose(i){
@@ -280,7 +312,11 @@ for(const k of ['move','mute'])$(k).onchange=()=>{
 };
 for(const b of $('modes').children)b.onclick=()=>{checkpoint();active().mode=b.dataset.val;inspector();changed();};
 click('apply',()=>{
-  checkpoint();for(const k of ['mode','x','y','zoom','pan'])for(const c of clips)c[k]=active()[k];
+  checkpoint();
+  for(const c of clips){
+    for(const k of ['mode','x','y','zoom','pan'])c[k]=active()[k];
+    if(active().mode==='crop')c.motion=[];
+  }
   changed();notify('Кадр применён ко всем клипам');
 });
 function bound(key,value){
@@ -438,6 +474,7 @@ function draw(){
 let drag=null;
 screen.onpointerdown=e=>{
   if(active().mode!=='crop')return;
+  if(active().motion?.length)return notify('Для ручного смещения выключите ведение объекта.');
   pause();checkpoint();screen.setPointerCapture(e.pointerId);
   const c=active(),r=crop(source.width,source.height,c,time);
   drag={x:e.clientX,y:e.clientY,a:c.x,b:c.y,end:c.pan,dx:(source.width-r.w)/source.width*screen.clientWidth,
@@ -453,17 +490,26 @@ screen.onpointermove=e=>{
 };
 screen.onlostpointercapture=()=>drag=null;
 
+let ruler=null;
 function timeline(){
   if(!source||!active()||!span)return;
   const w=track.clientWidth,h=track.clientHeight;
   if(!w||!h)return;
-  $('time').textContent=clock(time);$('scroll').max=source.duration-span;
+  const dpr=Math.min(devicePixelRatio,2), c=active(), x=t=>w*(t-lo)/span;
+  $('time').textContent=clock(time);
+  $('playhead').style.transform='translateX('+clamp(x(time),1,w-1)+'px)';
+  // Scrubbing and playback move a separate playhead. Rebuild the static
+  // waveform, labels and interval bars only when their inputs change.
+  if(ruler&&ruler.lo===lo&&ruler.span===span&&ruler.w===w&&ruler.h===h&&ruler.dpr===dpr&&
+    ruler.wave===wave&&ruler.clips===clips&&ruler.count===clips.length&&
+    ruler.c===c&&ruler.start===c.start&&ruler.end===c.end)return;
+  ruler={lo,span,w,h,dpr,wave,clips,count:clips.length,c,start:c.start,end:c.end};
+  $('scroll').max=source.duration-span;
   $('scroll').value=lo;$('scroll').disabled=span>=source.duration;
-  const dpr=Math.min(devicePixelRatio,2);
   if(track.width!==Math.round(w*dpr)||track.height!==Math.round(h*dpr)){
     track.width=Math.round(w*dpr);track.height=Math.round(h*dpr);
   }
-  const g=track.getContext('2d'),x=t=>w*(t-lo)/span, c=active();
+  const g=track.getContext('2d');
   g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
   const tick=[100,200,500,1000,2000,5000,10000,15000,30000,60000,120000,300000,600000,1800000,3600000,7200000,21600000,86400000].find(n=>n*w/span>76)||86400000;
   g.font='11px monospace';
@@ -490,8 +536,6 @@ function timeline(){
   g.fillStyle='#676d7d';
   for(const other of clips)if(other!==c&&other.start<lo+span&&other.end>lo)g.fillRect(x(other.start),h-8,Math.max(1,x(other.end)-x(other.start)-2),4);
   g.fillStyle='#ff976b';g.fillRect(a,h-8,Math.max(b-a,2),4);
-  const pos=clamp(x(time),1,w-1);
-  g.fillStyle='#fff';g.fillRect(pos-1,15,2,h-15);g.beginPath();g.moveTo(pos-5,14);g.lineTo(pos+5,14);g.lineTo(pos,22);g.fill();
 }
 let edge=null;
 function pointer(e){return clamp(Math.round(lo+span*(e.clientX-track.getBoundingClientRect().left)/track.clientWidth),0,source.duration);}
@@ -513,7 +557,7 @@ track.onpointermove=e=>{
   }
   seek(edge==='seek'?t:c[edge],false);
 };
-track.onlostpointercapture=()=>{if(edge!=='seek')showList();edge=null;};
+track.onlostpointercapture=()=>{if(edge!=='seek'){showList();inspector();}edge=null;};
 function zoom(size,center=time){
   span=Math.round(clamp(size,Math.min(1000,source.duration),source.duration));
   lo=clamp(Math.round(center-span/2),0,source.duration-span);timeline();

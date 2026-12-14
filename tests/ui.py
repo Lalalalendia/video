@@ -172,6 +172,32 @@ def exercise(page, url, root, source):
         click("close")
         runs=[json.loads(path.read_bytes()) for path in root.glob("Reels-*/clips.json")]
         assert any(len(run["clips"])==1 and run["clips"][0]["cues"] for run in runs)
+    from motion import marker
+    click("replace")
+    page.fill("#path",str(marker(root)))
+    confirm()
+    click("follow")
+    target=page.locator("#aimFrame")
+    expect(target).to_be_visible()
+    rect=target.bounding_box()
+    target.click(position=dict(x=.2*rect["width"],y=.5*rect["height"]))
+    shot("target")
+    click("analyze")
+    expect(page.locator("dialog")).to_be_hidden()
+    expect(page.locator("#focusDetails")).to_be_visible()
+    expect(page.locator("#x")).to_be_disabled()
+    shot("follow")
+    click("undo")
+    expect(page.locator("#x")).to_be_enabled()
+    click("redo")
+    with page.expect_download() as dl:
+        click("project")
+    motion=json.loads(dl.value.path().read_bytes())["clips"][0]["motion"]
+    assert len(motion)>=3 and max(x for _,x in motion)>.72
+    page.reload()
+    expect(page.locator("#focusDetails")).to_be_visible()
+    click("unfollow")
+    expect(page.locator("#x")).to_be_enabled()
     assert not failures,failures
     click("quit")
 

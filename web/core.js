@@ -74,6 +74,23 @@ export function split(duration, length, overlap, wave = null) {
 export function crop(width,height,clip,t) {
   const h=Math.min(height,width*16/9)/clip.zoom, w=h*9/16;
   const f=clamp((t-clip.start)/(clip.end-clip.start),0,1);
-  const x=clip.x+((clip.pan??clip.x)-clip.x)*f;
+  const x=clip.motion?.length?trackedX(clip.motion,t,width,w):clip.x+((clip.pan??clip.x)-clip.x)*f;
   return {x:(width-w)*x, y:(height-h)*clip.y, w, h};
+}
+
+export function validMotion(points,duration){
+  return points===undefined||Array.isArray(points)&&points.length<=128&&points.every((p,i)=>
+    Array.isArray(p)&&p.length===2&&Number.isSafeInteger(p[0])&&p[0]>=0&&p[0]<=duration&&
+    (!i||p[0]>points[i-1][0])&&Number.isFinite(p[1])&&p[1]>=0&&p[1]<=1);
+}
+
+function trackedX(points,time,width,w){
+  const pos=([,cx])=>clamp((cx*width-w/2)/Math.max(1,width-w),0,1);
+  let i=0;
+  while(i<points.length&&points[i][0]<=time)i++;
+  if(!i)return pos(points[0]);
+  const prev=points[i-1],next=points[i];
+  if(!next)return pos(prev);
+  const fraction=(time-prev[0])/(next[0]-prev[0]);
+  return pos(prev)+(pos(next)-pos(prev))*fraction;
 }

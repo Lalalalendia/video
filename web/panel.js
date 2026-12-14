@@ -1,5 +1,5 @@
 import {clock, captions} from './core.js';
-import {searchCues, speechMoments, audioMoments, asSrt} from './moments.js';
+import {searchCues, asSrt} from './moments.js';
 
 function element(tag,text='') {
   const node=document.createElement(tag);
@@ -145,8 +145,8 @@ export function createPanel({$,api,dialog,seg,icon,click,error,notify,source,tra
       field.maxLength=500;field.rows=2;field.value=q.text;field.readOnly=!!status.running;
       field.onchange=()=>{
         const value=field.value.trim().replace(/\n\s*\n/g,'\n');
-        if(value&&q.text!==value){edit(q,value);invalidate();}
-        field.value=q.text;
+        if(value&&track()[id].text!==value){edit(id,value);invalidate();}
+        field.value=track()[id].text;
       };
       row.append(box,play(q,clock(q.start,false)),field);rows.append(row);
     }
@@ -158,7 +158,13 @@ export function createPanel({$,api,dialog,seg,icon,click,error,notify,source,tra
   click('clearRange',()=>{selected.clear();renderRows();});
   click('makeRange',()=>{addSet([range()],true);$('modal').close();});
 
+  let worker=null;
+  function stopSearch(){
+    worker?.terminate();worker=null;$('stopPicks').hidden=true;
+  }
+  click('stopPicks',invalidate);
   function invalidate() {
+    stopSearch();
     query++;picks=[];
     const byText=$('strategy').value==='text';
     $('topics').hidden=!byText;
@@ -198,15 +204,28 @@ export function createPanel({$,api,dialog,seg,icon,click,error,notify,source,tra
     const opts={duration:source().duration,length:Math.round(Number($('aim').value)*1000),
       count:Number($('limit').value),keywords:$('topics').value};
     try{
+      const args={opts};
+      $('stopPicks').hidden=false;
       if($('strategy').value==='audio'){
         $('momentInfo').textContent='Анализ звука…';
         const wave=await getWave();
         if(id!==query)return;
-        picks=audioMoments(wave,opts);
-      }else picks=speechMoments(track(),opts);
-      showPicks();
+        args.wave=wave;
+      }else args.rows=track();
+      $('momentInfo').textContent='Подбираю фрагменты…';
+      worker=new Worker(new URL('./picker.js',import.meta.url),{type:'module'});
+      worker.onerror=()=>{
+        if(id===query){invalidate();error(Error('Не удалось запустить поиск. Откройте редактор в актуальном браузере.'));}
+      };
+      worker.onmessage=({data})=>{
+        if(id!==query)return;
+        if(data.error){invalidate();error(Error(data.error));return;}
+        if(data.picks){
+          stopSearch();$('suggest').disabled=false;picks=data.picks;showPicks();
+        }else $('momentInfo').textContent='Подбираю фрагменты · '+data.progress+'%';
+      };
+      worker.postMessage(args);
     }catch(e){if(id===query){invalidate();throw e;}}
-    finally{if(id===query)$('suggest').disabled=false;}
   });
   click('addPicks',()=>{
     addSet(picks.filter(q=>q.checked),$('keepOlder').checked);

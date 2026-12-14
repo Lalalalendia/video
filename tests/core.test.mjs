@@ -82,3 +82,23 @@ test('sound picks ignore silence, constant tone and isolated spikes',()=>{
   const picks=audioMoments(wave,options);
   assert.equal(picks.length,1);assert.ok(picks[0].start<=1005000&&picks[0].end>=1005000);
 });
+
+import {validMotion} from '../web/core.js';
+test('tracking agrees with the source clock after trimming',()=>{
+  const clip={start:750,end:2200,x:0,pan:1,zoom:1,y:.5,motion:[[0,.25],[1000,.75],[3000,.25]]};
+  assert.ok(validMotion(clip.motion,3000));
+  assert.ok(!validMotion([[0,.2],[0,.3]],3000));
+  assert.ok(!validMotion([[100,-1]],3000));
+  for(const [t,pos] of [[750,.625],[1000,.75],[2000,.5],[3100,.25]]){
+    const r=crop(1920,1080,clip,t);
+    assert.ok(Math.abs((r.x+r.w/2)/1920-pos)<.00001);
+  }
+});
+test('multi-row keyword and exact end of phrase',()=>{
+  const rows=[{start:0,end:3000,text:'Где проходит первая'},
+    {start:3000,end:5900,text:'съёмка этого фильма?'},{start:5900,end:9600,text:'На набережной.'}];
+  const picks=speechMoments(rows,{...options,keywords:'первая съемка'});
+  assert.equal(picks.length,1);assert.equal(picks[0].start,0);
+  assert.match(picks[0].reason,/первая съемка/);
+  assert.deepEqual(speechMoments(rows,{...options,keywords:'первая съемка',length:3000}),[]);
+});

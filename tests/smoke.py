@@ -92,6 +92,8 @@ if __name__ == "__main__":
             proc.stdout.readline()
             url = proc.stdout.readline().strip()
             check(pathlib.Path(tmp))
+            from motion import verify_motion
+            verify_motion(pathlib.Path(tmp),post,wait,ff)
             post("quit")
             assert proc.wait(timeout=10)==0
         finally:

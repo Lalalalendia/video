@@ -1,3 +1,4 @@
+mod focus;
 mod media;
 mod preview;
 mod queue;
@@ -74,8 +75,11 @@ impl Editor {
                     return Err("Идёт экспорт".into());
                 }
                 let mut active = self.active.lock().unwrap();
-                if active.as_ref().is_some_and(|p| p.speech.running()) {
-                    return Err("Сначала завершите или остановите распознавание".into());
+                if active
+                    .as_ref()
+                    .is_some_and(|p| p.speech.running() || p.focus.running())
+                {
+                    return Err("Сначала завершите или остановите анализ".into());
                 }
                 *active = Some(preview);
                 Ok(data)
@@ -98,6 +102,18 @@ impl Editor {
                 .source(id)?
                 .speech
                 .result(v["job"].as_str().unwrap_or("")),
+            "focus/frame" => crate::focus::frame(
+                &self.source(id)?.source,
+                v["start"].as_u64().ok_or("Нет времени")?,
+            ),
+            "focus/run" => {
+                let p = self.source(id)?;
+                p.focus.analyze(&p.source, v)
+            }
+            "focus/progress" | "focus/stop" => Ok(self
+                .source(id)?
+                .focus
+                .status(v["job"].as_str().unwrap_or(""), route == "focus/stop")),
             "wave" => Ok(json!(self.source(id)?.waveform()?)),
             "active" => {
                 let current = self.active.lock().unwrap();
@@ -148,9 +164,9 @@ impl Editor {
                     .lock()
                     .unwrap()
                     .as_ref()
-                    .is_some_and(|p| p.speech.running())
+                    .is_some_and(|p| p.speech.running() || p.focus.running())
                 {
-                    return Err("Сначала завершите или остановите распознавание".into());
+                    return Err("Сначала завершите или остановите анализ".into());
                 }
                 self.exit.store(true, Ordering::SeqCst);
                 Ok(json!(true))
@@ -200,6 +216,14 @@ impl Editor {
                 "moments.js" => (
                     "text/javascript",
                     include_str!("../web/moments.js").to_string(),
+                ),
+                "picker.js" => (
+                    "text/javascript",
+                    include_str!("../web/picker.js").to_string(),
+                ),
+                "follow.js" => (
+                    "text/javascript",
+                    include_str!("../web/follow.js").to_string(),
                 ),
                 "panel.js" => (
                     "text/javascript",
@@ -285,7 +309,7 @@ fn run() -> Result<()> {
                     .lock()
                     .unwrap()
                     .as_ref()
-                    .is_some_and(|p| p.speech.running()))
+                    .is_some_and(|p| p.speech.running() || p.focus.running()))
         {
             break;
         }

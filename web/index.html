@@ -110,6 +110,8 @@
           <label>Масштаб <output id="zoomVal"></output><input id="zoom" type="range" min="1" max="3" step=".01"></label>
           <label>По горизонтали <output id="xVal"></output><input id="x" type="range" min="0" max="1" step=".001"></label>
           <label id="vertical">По вертикали <input id="y" type="range" min="0" max="1" step=".001"></label>
+          <div class="row"><button id="follow" data-icon="focus">Вести объект</button><button id="unfollow" title="Отключить ведение" data-icon="close" hidden></button></div>
+          <small id="focusDetails" hidden></small>
           <label class="check"><input type="checkbox" id="move"> Плавное смещение</label>
           <label id="endPan">Позиция в конце <input id="pan" type="range" min="0" max="1" step=".001"></label>
         </div>
@@ -133,7 +135,7 @@
         <button id="plus" data-icon="plus" title="Увеличить масштаб"></button>
         <button id="focus" data-icon="focus" title="Показать текущий клип"></button>
       </div>
-      <canvas id="track"></canvas>
+      <div id="ruler"><canvas id="track"></canvas><div id="playhead"></div></div>
       <div class="overview"><input type="range" min="0" step="1" id="scroll" aria-label="Прокрутить шкалу"></div>
     </section>
   </main>
@@ -141,6 +143,12 @@
   <dialog id="modal">
     <div class="bar"><h2 id="modalTitle"></h2><button id="close" data-icon="close" title="Закрыть"></button></div>
     <div class="modalBody">
+      <section id="followPane">
+        <p id="focusInfo"></p>
+        <canvas id="aimFrame" hidden></canvas>
+        <progress id="focusMeter" max="100" hidden></progress>
+        <button id="analyze" class="primary" disabled>Рассчитать движение</button>
+      </section>
       <section id="momentsPane">
         <div class="seg" id="momentTab">
           <button id="textTab" data-val="text">Расшифровка</button>
@@ -180,7 +188,7 @@
           </div>
           <div class="row wide"><input id="topics" placeholder="Темы через запятую, необязательно" aria-label="Темы">
             <button id="suggest" data-icon="search" class="primary">Найти моменты</button></div>
-          <p id="momentInfo"></p>
+          <div class="row"><p id="momentInfo" role="status"></p><div class="spacer"></div><button hidden id="stopPicks">Отменить поиск</button></div>
           <div id="candidateList"></div>
           <div id="createTools" hidden>
             <label class="check"><input type="checkbox" id="keepOlder" checked> Оставить текущие клипы</label>
