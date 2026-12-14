@@ -70,15 +70,28 @@ pub fn expression(keys: &[Key], start: u64, width: u32, crop: u32) -> String {
         ((x * width as f64 - crop as f64 * 0.5) / (width - crop).max(1) as f64).clamp(0., 1.)
     };
     let mut out = format!("({:.9}", anchor(keys[0].1));
+    // Bound the expression tree depth. A linear sum can exceed FFmpeg's
+    // parser limit even though the command itself fits into the OS limit.
+    let mut terms = 0usize;
     for pair in keys.windows(2) {
         let [(t, x), (end, y)] = [pair[0], pair[1]];
         let delta = anchor(y) - anchor(x);
         if delta.abs() < 1e-10 {
             continue;
         }
+        if terms.is_multiple_of(12) {
+            if terms > 0 {
+                out.push(')');
+            }
+            out.push_str("+(0");
+        }
+        terms += 1;
         let offset = (start as f64 - t as f64) / 1000.;
         let duration = (end - t) as f64 / 1000.;
         write!(out, "{delta:+.9}*clip((t{offset:+.3})/{duration:.3},0,1)").unwrap();
+    }
+    if terms > 0 {
+        out.push(')');
     }
     out.push(')');
     out

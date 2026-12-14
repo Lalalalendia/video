@@ -51,3 +51,18 @@ def verify_motion(root,post,wait,ff):
             errors.append(abs((max(white)+min(white))/2-135)/270)
         print("Tracked frames",len(errors),"mean offset",sum(errors)/len(errors),"maximum",max(errors))
         assert len(errors)>=72 and max(errors)<.15 and sum(errors)/len(errors)<.06
+
+    # Keep a real FFmpeg regression for complex trajectories: past a depth
+    # threshold a plain sum fails at filter initialization.
+    import math
+    keys=[[i*30,0.5+0.3*math.sin(i)] for i in range(128)]
+    post("export",**batch,clips=[dict(c,motion=keys)])
+    st=wait()
+    assert st["items"][0]["status"]=="done",st
+    ff(["-xerror","-i",str(Path(st["folder"])/st["items"][0]["file"]),"-f","null","-"])
+    hidden=root/"hidden.mp4"
+    ff(["-i",str(src),"-vf","drawbox=enable='gte(t,1.5)':x=0:y=0:w=960:h=540:color=black:t=fill",str(hidden)])
+    meta=post("open",path=str(hidden))
+    lost=post("focus/run",**dict(req,source=meta["id"],job="lost"))
+    assert lost["lost"] and 1300<lost["until"]<1800,lost
+    print("128 points exported and disappearance detected",lost["until"])
