@@ -5,6 +5,7 @@ permissions:
 
 jobs:
   portable:
+    needs: linux
     runs-on: windows-2022
     permissions:
       contents: write
@@ -33,6 +34,9 @@ jobs:
           Copy-Item README.md dist/README.md
           $env:PATH = "$PWD/dist;" + $env:PATH
           python tests/smoke.py dist/ReelForge.exe
+      - uses: actions/download-artifact@v4
+        with:
+          name: sample-ru
       - name: Exercise the packaged UI in Chrome
         run: |
           python -m pip install playwright
@@ -59,14 +63,20 @@ jobs:
           Compress-Archive -Path dist/* -DestinationPath $file
           $sha = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
           "$sha  $file" | Set-Content -Encoding ascii "$file.sha256"
-          gh release create "v$v" $file "$file.sha256" --target "$env:GITHUB_SHA" --title "ReelForge $v • Windows x64" --notes "Распакуйте ZIP целиком и запустите ReelForge.exe. FFmpeg и ffprobe уже в комплекте. Инструкция в README.md."
+          gh release create "v$v" $file "$file.sha256" --target "$env:GITHUB_SHA" --title "ReelForge $v • Windows x64" --notes "Распакуйте ZIP целиком и запустите ReelForge.exe. В разделе «Моменты и текст» доступны локальная расшифровка, правка и выгрузка SRT, нарезка по репликам, ключевым словам или громкости. FFmpeg и Whisper Small Q5_1 в комплекте. Для распознавания речи требуются AVX2, FMA, F16C. Инструкция в README.md."
   linux:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
       - run: cargo test --release --locked
       - run: cargo build --release --locked
-      - run: sudo apt-get update -qq && sudo apt-get install -y ffmpeg
+      - run: sudo apt-get update -qq && sudo apt-get install -y ffmpeg espeak-ng
+      - name: Create a synthetic Russian test recording
+        run: espeak-ng -v ru -s 140 -w sample-ru.wav "Доброе утро. Сегодня в нашем городе хорошая погода. На улице светит солнце. Завтра мы поедем на дачу."
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sample-ru
+          path: sample-ru.wav
       - run: python3 tests/smoke.py target/release/reelforge
       - uses: actions/upload-artifact@v4
         with:

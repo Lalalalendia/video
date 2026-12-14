@@ -2,6 +2,7 @@ mod media;
 mod preview;
 mod queue;
 mod recipe;
+mod speech;
 
 use media::Source;
 use preview::{Preview, header};
@@ -72,9 +73,31 @@ impl Editor {
                 if q.state.lock().unwrap().running {
                     return Err("Идёт экспорт".into());
                 }
-                *self.active.lock().unwrap() = Some(preview);
+                let mut active = self.active.lock().unwrap();
+                if active.as_ref().is_some_and(|p| p.speech.running()) {
+                    return Err("Сначала завершите или остановите распознавание".into());
+                }
+                *active = Some(preview);
                 Ok(data)
             }
+            "speech/start" => {
+                let active = self.active.lock().unwrap();
+                let p = active
+                    .as_ref()
+                    .filter(|p| p.source.id == id)
+                    .ok_or("Источник изменился")?;
+                p.speech
+                    .start(p.source.clone(), v["language"].as_str().unwrap_or("ru"))
+            }
+            "speech/status" => Ok(self.source(id)?.speech.status()),
+            "speech/stop" => self
+                .source(id)?
+                .speech
+                .stop(v["job"].as_str().unwrap_or("")),
+            "speech/result" => self
+                .source(id)?
+                .speech
+                .result(v["job"].as_str().unwrap_or("")),
             "wave" => Ok(json!(self.source(id)?.waveform()?)),
             "active" => {
                 let current = self.active.lock().unwrap();
@@ -119,6 +142,15 @@ impl Editor {
             "quit" => {
                 if q.state.lock().unwrap().running {
                     return Err("Сначала завершите экспорт".into());
+                }
+                if self
+                    .active
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .is_some_and(|p| p.speech.running())
+                {
+                    return Err("Сначала завершите или остановите распознавание".into());
                 }
                 self.exit.store(true, Ordering::SeqCst);
                 Ok(json!(true))
@@ -165,6 +197,14 @@ impl Editor {
                 "" => ("text/html", include_str!("../web/index.html").to_string()),
                 "app.css" => ("text/css", include_str!("../web/app.css").to_string()),
                 "app.js" => ("text/javascript", include_str!("../web/app.js").to_string()),
+                "moments.js" => (
+                    "text/javascript",
+                    include_str!("../web/moments.js").to_string(),
+                ),
+                "panel.js" => (
+                    "text/javascript",
+                    include_str!("../web/panel.js").to_string(),
+                ),
                 "core.js" => (
                     "text/javascript",
                     include_str!("../web/core.js").to_string(),
@@ -220,7 +260,7 @@ fn run() -> Result<()> {
     let prefix = format!("/{}/", nonce());
     let url = format!("http://{addr}{prefix}");
     let editor = Arc::new(Editor::default());
-    println!("ReelForge 1.0\n{url}");
+    println!("ReelForge {}\n{url}", env!("CARGO_PKG_VERSION"));
     use std::io::Write;
     let _ = std::io::stdout().flush();
     if !args.iter().any(|a| a == "--no-browser") {
@@ -238,7 +278,14 @@ fn run() -> Result<()> {
             thread::spawn(move || app.handle(req, &p, &a));
         }
         if editor.exit.load(Ordering::SeqCst)
-            || (last.elapsed().as_secs() > 7200 && !editor.queue.state.lock().unwrap().running)
+            || (last.elapsed().as_secs() > 7200
+                && !editor.queue.state.lock().unwrap().running
+                && !editor
+                    .active
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .is_some_and(|p| p.speech.running()))
         {
             break;
         }

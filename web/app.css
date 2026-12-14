@@ -133,3 +133,36 @@ dialog h2{font-size:17px}
 @media(max-height:700px){header{height:54px}.bar{min-height:42px;padding-block:6px}#studio{grid-template-rows:minmax(0,1fr) 135px}#timeline{gap:0}article{padding:10px 0 25px}#edit section{padding:12px}}
 @media(max-width:980px){header{gap:8px;padding:0 10px}#studio{grid-template-columns:203px minmax(0,1fr) 238px;grid-template-areas:"bin view edit" "timeline timeline edit"}#edit section{padding:12px}.transport{padding-inline:4px;gap:1px}.transport .row{gap:0}#project{font-size:0;gap:0}article section{padding:0}.hero{padding:10px}#current{padding:0}}
 @media(max-width:780px){article{display:flex;flex-direction:column-reverse;align-items:start}.hero{width:75%;max-width:400px}#welcome{display:block;padding:18px}article{width:auto}footer{gap:12px;flex-wrap:wrap}.editing{min-width:755px}.editing header{min-width:755px}#studio{grid-template-columns:185px minmax(330px,1fr) 233px;min-height:540px}}
+
+/* Speech and suggested cuts */
+#moments{flex:1;background:#2c2d35}
+#moments svg{color:var(--accent)}
+#speechBadge{margin:0 12px 10px;padding:5px;color:var(--accent);font-size:12px}
+#backToPicks{z-index:3;position:absolute;top:10px;left:8px;box-shadow:0 2px 6px #0005}
+#modal:has(#momentsPane:not([hidden])){width:min(680px,95vw)}
+#momentsPane{gap:16px}
+#transcribe,#findPanel,#transcriptTools{display:grid;gap:12px;min-width:0}
+#momentsPane .wide,#createTools{display:flex;align-items:center;gap:8px}
+#momentsPane .wide input,#momentsPane .wide select{flex:1}
+#momentsPane #speechProgress{width:100%;height:8px;accent-color:var(--accent)}
+#momentsPane p{line-height:1.55}
+#momentTab button{min-height:32px;font-size:13px}
+#speechRows,#candidateList{max-height:min(37vh,420px);overflow-y:auto;scrollbar-gutter:stable;overscroll-behavior:contain}
+#speechRows:empty,#candidateList:empty{display:none}
+.cue,.moment{display:flex;align-items:center;gap:11px;padding:10px 6px;border-bottom:1px solid var(--line);border-radius:5px}
+.cue:has(:checked),.moment:has(:checked){background:#2c2321}
+.cue textarea{padding:6px 9px;min-height:48px;line-height:1.35;resize:vertical;font-size:13px}
+.cue input[type=checkbox],.moment input[type=checkbox]{width:16px;height:16px}
+.cue button,.moment button{background:#35343b;color:var(--ink);font:12px Consolas,monospace;min-width:100px;padding:7px}
+.cue svg,.moment svg{width:13px;height:13px}
+.moment button{min-width:76px}
+.moment button svg{color:var(--accent)}
+.moment div{flex:1;overflow-wrap:anywhere}
+.moment strong{font:600 12px Consolas,monospace;color:#ffb28e}
+.moment p{color:#e6e5e8;margin:4px 0}
+#rangeInfo{max-width:65%}
+.planGrid{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:14px}
+#createTools{justify-content:space-between}
+#findPanel .wide:has(input[hidden]) button{width:100%}
+#bin .padded:has(#auto){padding-bottom:8px}
+@media(max-width:620px){#momentsPane .wide,#createTools{flex-wrap:wrap}#momentsPane .wide input,#momentsPane .wide select{min-width:150px}.planGrid{grid-template-columns:1fr 1fr}.planGrid label:first-child{grid-column:span 2}}

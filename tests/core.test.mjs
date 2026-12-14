@@ -35,3 +35,50 @@ test('vertical frame reaches right edge after pan',()=>{
   assert.equal(r.w+r.x,1920);assert.equal(r.h,1080);
   assert.equal(crop(1920,1080,clip,2600).x,r.x/2);
 });
+
+import {searchCues,normalizeTrack,cueIndex,asSrt,speechMoments,audioMoments} from '../web/moments.js';
+const options={duration:3600000,length:10000,count:6};
+test('source transcript survives retiming, overlap and SRT round trip',()=>{
+  const text=normalizeTrack([
+    {start:500,end:1500,text:'Мой ёж'}, {start:0,end:5000,text:'Разговор'},
+    {start:3599100,end:3700000,text:'Финал'}
+  ],options.duration);
+  const get=cueIndex(text);
+  assert.equal(get(700,750).length,2);
+  assert.deepEqual(get(1500,2000),[text[0]]);
+  assert.equal(get(5000,3599100).length,0);
+  assert.equal(get(3599100,3600000)[0].end,3600000);
+  assert.deepEqual(searchCues(text,'МОЙ ЕЖ'),[{q:text[1],id:1}]);
+  assert.deepEqual(captions(asSrt(text)),text);
+  assert.throws(()=>normalizeTrack([{start:500,end:1000,text:'тест'}],200));
+  assert.throws(()=>normalizeTrack([{start:0,end:NaN,text:'тест'}],200));
+});
+test('text picks respect keywords, boundaries and duplicate suppression',()=>{
+  const rows=[0,20000,1100000].map((start,i)=>({start,end:start+9200,
+    text:i===2?'Восстанавливаем запись после сбоя компьютера.':'Почему при съёмке бывает пересвет и как его исправить?'}));
+  const picks=speechMoments(rows,options);
+  assert.equal(picks.length,2);
+  assert.equal(picks[0].start,0);
+  assert.equal(speechMoments(rows,{...options,keywords:'съемке, несуществующий'}).length,1);
+  assert.equal(speechMoments(rows,{...options,keywords:'жасмин'}).length,0);
+  assert.throws(()=>speechMoments(rows,{...options,count:51}));
+});
+test('hour long meeting with one mention near EOF',()=>{
+  const rows=Array.from({length:1800},(_,i)=>({start:i*2000,end:i*2000+1900,
+    text:i===1799?'Вопрос о продлении аренды помещения.':'Обсуждаем пункт '+i+' повестки дня.'}));
+  const picks=speechMoments(rows,{...options,keywords:'аренды'});
+  assert.equal(picks.length,1);
+  assert.ok(picks[0].end>=3599900&&picks[0].end<=3600000);
+  assert.ok(picks[0].start>=3586000);
+});
+test('sound picks ignore silence, constant tone and isolated spikes',()=>{
+  const wave=new Uint8Array(36000);
+  assert.deepEqual(audioMoments(wave,options),[]);
+  wave.fill(170);
+  assert.deepEqual(audioMoments(wave,options),[]);
+  wave.fill(0);wave[10]=240;
+  assert.deepEqual(audioMoments(wave,options),[]);
+  for(let i=10000;i<10100;i++)wave[i]=100+i%4*32;
+  const picks=audioMoments(wave,options);
+  assert.equal(picks.length,1);assert.ok(picks[0].start<=1005000&&picks[0].end>=1005000);
+});

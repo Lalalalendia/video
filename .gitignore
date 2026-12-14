@@ -6,3 +6,5 @@
 /whisper-src/
 /whisper-build/
 /whisper-check.json
+__pycache__/
+/sample-ru.wav

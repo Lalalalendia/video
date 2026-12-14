@@ -29,7 +29,7 @@
       <section>
         <div class="eyebrow"><span></span> Локальная монтажная</div>
         <h1>Из одного видео<br>в серию <em>рилсов.</em></h1>
-        <p>Отметьте моменты, настройте вертикальный кадр и сохраните всю серию в MP4.</p>
+        <p>Найдите моменты по речи или звуку, настройте вертикальный кадр и сохраните серию в MP4.</p>
         <div class="row"><button id="open" class="primary" data-icon="folder">Открыть видео</button>
         <button id="link" data-icon="link">Путь или ссылка</button></div>
         <button class="plain" id="load" data-icon="file">Открыть проект</button>
@@ -70,6 +70,8 @@
     <aside id="bin">
       <div class="bar"><h2>Клипы <span class="badge" id="count"></span></h2><button id="new" data-icon="plus" title="Добавить клип от курсора • N"></button></div>
       <div class="padded row"><button id="auto" data-icon="split">Автонарезка</button><button id="import" title="Импорт таймкодов" data-icon="list"></button></div>
+      <div class="padded row"><button id="moments" data-icon="spark">Моменты и текст</button></div>
+      <button class="padded" id="speechBadge" hidden></button>
       <div id="list"></div>
       <div class="bar bottom"><small id="total"></small><button class="plain" id="selectAll">Выбрать все</button></div>
     </aside>
@@ -78,7 +80,7 @@
         <div class="seg" id="views"><button data-val="raw" class="active">Исходник</button><button data-val="reel">Рилс 9:16</button></div>
         <button id="proxy" class="plain" title="Совместимый просмотр для тяжёлых файлов и неподдерживаемых кодеков">Прокси</button>
       </div>
-      <div id="stage"><canvas id="screen"></canvas><div id="loading" hidden>Подготовка видео…</div></div>
+      <div id="stage"><button id="backToPicks" hidden>← К подборке</button><canvas id="screen"></canvas><div id="loading" hidden>Подготовка видео…</div></div>
       <video hidden id="player" playsinline preload="auto"></video>
       <div class="bar transport">
         <div class="row"><button id="sound" data-icon="sound" title="Звук предпросмотра"></button>
@@ -139,6 +141,53 @@
   <dialog id="modal">
     <div class="bar"><h2 id="modalTitle"></h2><button id="close" data-icon="close" title="Закрыть"></button></div>
     <div class="modalBody">
+      <section id="momentsPane">
+        <div class="seg" id="momentTab">
+          <button id="textTab" data-val="text">Расшифровка</button>
+          <button id="findTab" data-val="find">Подборка</button>
+        </div>
+        <div id="transcribe">
+          <div class="row wide">
+            <select id="lang" aria-label="Язык записи">
+              <option value="ru">Русский</option><option value="auto">Авто</option>
+              <option value="en">English</option><option value="zh">Китайский</option>
+              <option value="de">Немецкий</option><option value="es">Испанский</option>
+              <option value="fr">Французский</option><option value="ko">Корейский</option>
+              <option value="ja">Японский</option><option value="uk">Украинский</option>
+            </select>
+            <button id="recognize" class="primary" data-icon="wave">Распознать речь</button>
+            <button id="importTrack" data-icon="file">SRT / VTT</button>
+            <button id="stopSpeech" hidden>Остановить</button>
+          </div>
+          <progress id="speechProgress" hidden max="100"></progress>
+          <p id="speechInfo"></p>
+          <div id="transcriptTools" hidden>
+            <div class="row wide"><input type="search" id="findText" placeholder="Поиск по тексту" aria-label="Поиск по тексту">
+              <button id="downloadTrack">Скачать SRT</button><button id="allSubs">Применить ко всем</button></div>
+            <div class="row"><small id="cueCount"></small><div class="spacer"></div>
+              <button id="pageBack" title="Предыдущая страница" data-icon="prev"></button>
+              <button id="pageNext" title="Следующая страница" data-icon="next"></button></div>
+            <div id="speechRows"></div>
+            <div class="row"><small id="rangeInfo"></small><div class="spacer"></div>
+              <button id="clearRange" class="plain">Сбросить</button><button id="makeRange" class="primary">Создать клип</button></div>
+          </div>
+        </div>
+        <div id="findPanel" hidden>
+          <div class="planGrid">
+            <label>Отбор<select id="strategy"><option value="text">По репликам</option><option value="audio">По звуку</option></select></label>
+            <label>Цель, с<input id="aim" type="number" min="3" max="180" value="30"></label>
+            <label>До скольких клипов<input id="limit" type="number" min="1" max="50" value="5"></label>
+          </div>
+          <div class="row wide"><input id="topics" placeholder="Темы через запятую, необязательно" aria-label="Темы">
+            <button id="suggest" data-icon="search" class="primary">Найти моменты</button></div>
+          <p id="momentInfo"></p>
+          <div id="candidateList"></div>
+          <div id="createTools" hidden>
+            <label class="check"><input type="checkbox" id="keepOlder" checked> Оставить текущие клипы</label>
+            <button id="addPicks" class="primary">Добавить отмеченные</button>
+          </div>
+        </div>
+      </section>
       <section id="sourcePane">
         <p id="prompt">Вставьте путь к файлу или прямую ссылку HTTP(S), включая временную ссылку S3.</p>
         <input id="path" placeholder="D:\Видео\Запись.mp4 или https://…" autocomplete="off">
@@ -181,6 +230,7 @@
     </div>
   </dialog>
   <input id="json" type="file" accept=".json" hidden>
+  <input id="wholeSrt" type="file" accept=".srt,.vtt" hidden>
   <input id="srt" type="file" accept=".srt,.vtt" hidden>
   <div id="toast" role="status" hidden></div>
 </body></html>

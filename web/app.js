@@ -1,8 +1,12 @@
+import {createPanel} from './panel.js';
+import {cueIndex,normalizeTrack} from './moments.js';
 import {clamp,clock,parseTime,intervals,captions,split,crop} from './core.js';
 
 const $ = id => document.getElementById(id);
 const player=$('player'), screen=$('screen'), track=$('track'), modal=$('modal');
 const icons={
+  spark:'M10 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z M19 2v5m-2.5-2.5h5 M19 16v5m-2.5-2.5h5',
+  search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0 M15 15l6 6',
   folder:'M3 19V5h6l2 3h10v11z M3 11h18', file:'M5 3h10l4 4v14H5z M14 3v6h5 M9 13h6m-6 4h6',
   link:'M9 15l6-6 M8 10l-2 2c-6 6 0 12 6 6l2-2 M16 14l2-2c6-6 0-12-6-6l-2 2',
   undo:'M9 5l-6 6 6 6 M3 11h12q6 0 6 8',redo:'M15 5l6 6-6 6 M21 11H9q-6 0-6 8',
@@ -58,9 +62,31 @@ click('confirm',async()=>{
   try {await fn();if(task===fn)modal.close();} finally {$('confirm').disabled=false;}
 });
 modal.addEventListener('keydown',e=>{if(e.key==='Enter'&& e.target.tagName==='INPUT' && !$('confirm').hidden)e.preventDefault(),$('confirm').click();});
-function snapshot(){return JSON.stringify({clips,index});}
+let transcript=[], lookup=cueIndex([]), speechSeen='', previewEnd=null;
+const cuesFor=c=>c.follow?lookup(c.start,c.end):c.cues;
+function install(rows,applyAll=false,job=speechSeen) {
+  const validated=normalizeTrack(rows,source.duration);
+  checkpoint();transcript=validated;speechSeen=job;lookup=cueIndex(transcript);
+  for(const c of clips)if(applyAll || (c.follow!==false&&!c.cues.length)){
+    c.follow=true;c.cues=[];
+  }
+  panel.refresh();inspector();changed();
+}
+function stopPreview() {
+  pause();previewEnd=null;$('backToPicks').hidden=true;
+}
+function preview(q){
+  pause();previewEnd=q.end;loop=false;$('loop').classList.remove('active');
+  setView('raw');seek(q.start);$('backToPicks').hidden=false;setPlaying();
+}
+const panel=createPanel({$,api,dialog,seg,icon,click,error,notify,source:()=>source,
+  track:()=>transcript,seen:()=>speechSeen,install,preview,stopPreview,getWave,addSet,
+  edit(q,text){checkpoint();q.text=text;changed();}
+});
+click('backToPicks',()=>panel.open());
+function snapshot(){return JSON.stringify({clips,index,transcript});}
 function project(){
-  return {version:1,duration:source.duration,name:source.name,clips,index,height:$('height').value,
+  return {version:2,transcript,speechSeen,duration:source.duration,name:source.name,clips,index,height:$('height').value,
     encoder:$('encoder').value,quality:$('quality').value,workers:$('workers').value};
 }
 function autosave(){
@@ -85,7 +111,8 @@ function checkpoint(){
 function restore(from,to){
   if(!from.length)return;
   to.push(snapshot());
-  ({clips,index}=JSON.parse(from.pop()));
+  ({clips,index,transcript}=JSON.parse(from.pop()));
+  lookup=cueIndex(transcript);panel.refresh();
   choose(index);
 }
 click('undo',()=>restore(history,future));
@@ -107,7 +134,8 @@ function newClip(start,end,base={},name){
   const id=++seq;
   return {id,name:name||'Клип '+String(id).padStart(2,'0'),start,end,mode:base.mode||'crop',x:base.x??.5,y:base.y??.5,
     zoom:base.zoom??1,pan:base.pan??null,title:'',caption:'',mute:base.mute||false,selected:true,
-    cues:(base.cues||[]).filter(q=>q.start<end&&q.end>start)};
+    follow:transcript.length?true:undefined,
+    cues:transcript.length?[]:(base.cues||[]).filter(q=>q.start<end&&q.end>start)};
 }
 function importProject(p,duration){
   if(!Array.isArray(p?.clips)||!p.clips.length||p.clips.length>10000) throw Error('Проверьте файл проекта');
@@ -128,6 +156,7 @@ async function openFile(path,p=null,existing=null){
   if(!path.trim())throw Error('Выберите исходное видео');
   if(exporting)throw Error('Сначала завершите экспорт');
   if(p) importProject(p,p.duration || Number.MAX_SAFE_INTEGER);
+  const rows=normalizeTrack(p?.transcript??[],p?.duration||Number.MAX_SAFE_INTEGER);
   await autosave();
   $('confirm').textContent='Открываю…';
   let s;
@@ -136,6 +165,8 @@ async function openFile(path,p=null,existing=null){
   const entries=p?importProject(p,s.duration):null;
   player.pause(); source=s; wave=analyzing=null; seq=0; span=s.duration; lo=time=offset=0;
   history=[];future=[]; autoPlay=playing=loop=false;
+  stopPreview();transcript=rows;lookup=cueIndex(rows);
+  speechSeen=typeof p?.speechSeen==='string'?p.speechSeen:'';
   clips=entries||[newClip(0,Math.min(30000,s.duration))];
   seq=Math.max(...clips.map(c=>c.id));index=Number.isInteger(p?.index)?clamp(p.index,0,clips.length-1):0;
   $('filename').textContent=s.name; $('duration').textContent='/ '+clock(s.duration,false);
@@ -150,7 +181,7 @@ async function openFile(path,p=null,existing=null){
   latest=lastBatch=null; document.body.classList.add('editing');
   setView('raw'); showList();inspector();
   proxy=s.remote||!['h264','vp9','vp8','av1'].includes(s.codec);
-  loadPlayer(active().start); changed();pending=null;modal.close();
+  loadPlayer(active().start); changed();pending=null;modal.close();panel.reset();
 }
 function sourceDialog(p=null){
   pending=p;$('path').value='';
@@ -209,8 +240,9 @@ function inspector(){
   $('move').checked=c.pan!==null; $('pan').value=c.pan??c.x;
   $('start').value=clock(c.start);$('end').value=clock(c.end);
   $('delete').disabled=clips.length===1;
-  $('clearSubs').hidden=!c.cues.length;
-  $('subs').textContent=c.cues.length?'Субтитры · '+c.cues.length:'Субтитры SRT / VTT';
+  const n=cuesFor(c).length;
+  $('clearSubs').hidden=!n&&!c.follow;
+  $('subs').textContent=n||c.follow?'Субтитры · '+n:'Субтитры SRT / VTT';
   seg('modes',c.mode); framing();
 }
 function framing(){
@@ -222,7 +254,7 @@ function framing(){
   $('vertical').hidden=c.zoom===1&&source.width/source.height>=9/16;
 }
 function choose(i){
-  pause(); index=i;showList(true);inspector(); seek(active().start); changed();
+  stopPreview(); index=i;showList(true);inspector(); seek(active().start); changed();
 }
 function append(c){
   if(clips.length>=10000)return notify('Максимум 10 000 клипов');
@@ -302,6 +334,7 @@ player.onloadeddata=()=>{
 player.onseeked=()=>{draw();timeline();};
 player.onended=()=>{
   if(proxy && offset+45000<source.duration){loadPlayer(offset+45000);return;}
+  if(previewEnd!==null)return panel.open();
   if(loop){seek(active().start);setPlaying();}else{pause();time=source.duration;timeline();}
 };
 player.onerror=()=>{
@@ -334,7 +367,9 @@ for(const b of $('views').children)b.onclick=()=>setView(b.dataset.val);
 function frameTick(){
   if(source && playing && !loading && !player.seeking){
     time=clamp(Math.round(player.currentTime*1000)+offset,0,source.duration);
-    if(loop&&time>=active().end)seek(active().start);
+    if(previewEnd!==null&&time>=previewEnd){
+      if(modal.open)stopPreview();else panel.open();
+    }else if(loop&&time>=active().end)seek(active().start);
     if(time>lo+span||time<lo)lo=clamp(time,0,source.duration-span);
     draw();timeline();
   }
@@ -396,7 +431,7 @@ function draw(){
       const k=Math.min(1080/w,1920/h);ctx.drawImage(player,(1080-w*k)/2,(1920-h*k)/2,w*k,h*k);
     }
     textOverlay(ctx,c.title,true,71);
-    const subs=c.cues.filter(q=>q.start<=time&&time<q.end).map(q=>q.text);
+    const subs=(c.follow?lookup(time,time+1):c.cues.filter(q=>q.start<=time&&time<q.end)).map(q=>q.text);
     textOverlay(ctx,[...subs,c.caption].filter(Boolean).join('\n'),false,60);
   }
 }
@@ -541,9 +576,14 @@ $('srt').onchange=async e=>{
     const cues=captions(await e.target.files[0].text());
     $('srtInfo').textContent='Реплик в файле — '+cues.length+'. По умолчанию время отсчитывается от начала исходного видео.';
     dialog('srt','Субтитры','Применить',()=>{
+      if($('srtAll').checked&&!$('relative').checked){
+        if(panel.busy())throw Error('Сначала завершите распознавание.');
+        install(cues,true);setView('reel');return;
+      }
       checkpoint();let n=0;
       for(const c of $('srtAll').checked?clips:[active()]){
         const shift=$('relative').checked?c.start:0;
+        c.follow=false;
         c.cues=cues.filter(q=>q.start+shift<c.end&&q.end+shift>c.start).map(q=>({...q,start:q.start+shift,end:q.end+shift}));
         n+=c.cues.length;
       }
@@ -552,7 +592,7 @@ $('srt').onchange=async e=>{
   }catch(e){error(e);}
   e.target.value='';
 };
-click('clearSubs',()=>{checkpoint();active().cues=[];inspector();changed();});
+click('clearSubs',()=>{checkpoint();active().follow=false;active().cues=[];inspector();changed();});
 click('browse',async()=>{const path=await api('pick',{folder:true});if(path)$('folder').value=path;});
 function queueDialog(){
   dialog('queue','Экспорт клипов');
@@ -599,7 +639,7 @@ async function begin(batch){
 click('last',queueDialog);
 click('export',()=>{
   if(exporting)return queueDialog();
-  pause();const items=structuredClone(selected());
+  stopPreview();const items=structuredClone(selected().map(c=>({...c,follow:false,cues:cuesFor(c)})));
   $('summary').textContent='Клипов — '+items.length+' · '+clock(total(items),false)+' · MP4 / H.264. Для серии будет создана отдельная папка.';
   dialog('export','Экспорт серии','Начать экспорт',async()=>{
     changed();await autosave();

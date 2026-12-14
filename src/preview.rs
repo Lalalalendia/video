@@ -11,6 +11,7 @@ use tiny_http::{Header, Request, Response, StatusCode};
 
 pub struct Preview {
     pub source: Source,
+    pub speech: crate::speech::Speech,
     cache: Scratch,
     building: Mutex<()>,
     audio: Mutex<Option<Vec<u8>>>,
@@ -20,6 +21,7 @@ impl Preview {
     pub fn new(source: Source) -> Result<Self> {
         Ok(Self {
             source,
+            speech: Default::default(),
             cache: Scratch::new(&std::env::temp_dir())?,
             building: Mutex::new(()),
             audio: Mutex::new(None),

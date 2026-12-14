@@ -88,6 +88,90 @@ def exercise(page, url, root, source):
     page.reload()
     page.wait_for_selector("#studio")
     expect(page.locator(".clip")).to_have_count(3)
+    # A full-source transcript must still work outside the original clip spans.
+    srt.write_text("1\n00:00:07,200 --> 00:00:10,300\nПочему в кадре нет света?\n\n"
+                   "2\n00:00:10,300 --> 00:00:14,210\nПроверим настройки камеры.\n\n"
+                   "3\n00:00:14,210 --> 00:00:17,920\nТеперь виден весь зал.\n",encoding="utf-8")
+    page.set_viewport_size(dict(width=1366,height=768))
+    click("moments")
+    page.set_input_files("#wholeSrt",srt)
+    expect(page.locator(".cue")).to_have_count(3)
+    page.fill("#findText","настройки")
+    expect(page.locator(".cue")).to_have_count(1)
+    page.locator(".cue textarea").fill("Проверим настройки экспозиции.")
+    page.locator(".cue input").check()
+    page.fill("#findText","")
+    page.locator(".cue input").last.check()
+    shot("transcript")
+    click("makeRange")
+    expect(page.locator(".clip")).to_have_count(4)
+    expect(page.locator("#start")).to_have_value("00:10.300")
+    expect(page.locator("#end")).to_have_value("00:17.920")
+    expect(page.locator("#subs")).to_have_text("Субтитры · 2")
+    click("moments")
+    with page.expect_download() as dl:
+        click("downloadTrack")
+    assert "экспозиции" in dl.value.path().read_text(encoding="utf-8")
+    click("findTab")
+    page.fill("#topics","экспозиции")
+    page.fill("#aim","10")
+    click("suggest")
+    expect(page.locator(".moment")).to_have_count(1)
+    shot("moments")
+    page.locator(".moment button").click()
+    expect(page.locator("#backToPicks")).to_be_visible()
+    click("backToPicks")
+    click("addPicks")
+    expect(page.locator(".clip")).to_have_count(5)
+    click("undo")
+    expect(page.locator(".clip")).to_have_count(4)
+    click("redo")
+    with page.expect_download() as dl:
+        click("project")
+    project=json.loads(dl.value.path().read_bytes())
+    assert len(project["transcript"])==3 and project["clips"][-1]["follow"]
+    assert project["clips"][-1]["cues"]==[]
+    page.reload()
+    expect(page.locator(".clip")).to_have_count(5)
+    click("moments")
+    expect(page.locator(".cue textarea").nth(1)).to_have_value("Проверим настройки экспозиции.")
+    click("close")
+
+    def voice(wav, language, cancel):
+        video=root/("Звук "+language+".mp4")
+        sp.check_call(["ffmpeg","-v","error","-f","lavfi","-i","color=c=blue:s=640x360:r=25",
+                       "-i",str(wav),"-shortest","-c:v","libx264","-preset","ultrafast",
+                       "-c:a","aac","-movflags","+faststart",str(video)])
+        click("replace")
+        page.fill("#path", str(video))
+        confirm()
+        click("moments")
+        page.select_option("#lang",language)
+        if cancel:
+            click("recognize")
+            click("stopSpeech")
+            expect(page.locator("#speechInfo")).to_contain_text("Остановлено",timeout=30000)
+        click("recognize")
+        expect(page.locator(".cue").first).to_be_visible(timeout=120000)
+        words=" ".join(field.input_value() for field in page.locator(".cue textarea").all())
+        print(language,words.encode("ascii","backslashreplace"))
+        shot("whisper-"+language)
+        return words.lower()
+
+    if Path("whisper-src/samples/jfk.wav").exists():
+        assert "country" in voice("whisper-src/samples/jfk.wav","en",True)
+        click("close")
+        if Path("sample-ru.wav").exists():
+            words=voice("sample-ru.wav","ru",False)
+            assert any(word in words for word in ("сегодня","погода","город","завтра","солнце"))
+            click("close")
+        click("export")
+        page.select_option("#height","960")
+        click("confirm")
+        expect(page.locator("#progress")).to_have_text("Завершено · 1 из 1", timeout=90000)
+        click("close")
+        runs=[json.loads(path.read_bytes()) for path in root.glob("Reels-*/clips.json")]
+        assert any(len(run["clips"])==1 and run["clips"][0]["cues"] for run in runs)
     assert not failures,failures
     click("quit")
 
