@@ -18,6 +18,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: ./scripts/get-ffmpeg.ps1
+      - name: Verify offline ranking, face and voice models
+        run: ./scripts/engine.ps1
       - name: Fetch pinned whisper.cpp
         uses: actions/checkout@v6
         with:
