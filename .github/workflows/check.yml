@@ -65,9 +65,15 @@ jobs:
           $v = (cargo metadata --locked --format-version 1 --no-deps | ConvertFrom-Json).packages[0].version
           $file = 'ReelForge-Windows-x64.zip'
           Compress-Archive -Path dist/* -DestinationPath $file
+          Expand-Archive -Path $file -DestinationPath 'Проверка ZIP'
+          Push-Location 'Проверка ZIP/intelligence'
+          try {
+            & ./python.exe -B -E -s -c "from models import Encoder, Voice, detector; print(Encoder()(['пример']).shape, Voice(), detector(640, 360))"
+            if ($LASTEXITCODE) { throw 'Packaged models could not load' }
+          } finally { Pop-Location }
           $sha = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
           "$sha  $file" | Set-Content -Encoding ascii "$file.sha256"
-          gh release create "v$v" $file "$file.sha256" --target "$env:GITHUB_SHA" --title "ReelForge $v • Windows x64" --notes "Распакуйте ZIP целиком и запустите ReelForge.exe. Исправлен экспорт сложных траекторий до 128 точек. В «Кадрировании» нажмите «Вести объект», выберите деталь в первом кадре клипа и проверьте результат кнопкой «Повтор». Ускорены поиск по длинным записям и отрисовка шкалы. В разделе «Моменты и текст» доступны локальная расшифровка, правка и выгрузка SRT, нарезка по репликам, ключевым словам или громкости. FFmpeg и Whisper Small Q5_1 в комплекте. Для распознавания речи требуются AVX2, FMA, F16C. Инструкция в README.md."
+          gh release create "v$v" $file "$file.sha256" --target "$env:GITHUB_SHA" --title "ReelForge $v • Windows x64" --notes "Распакуйте ZIP целиком и запустите ReelForge.exe. Моменты и текст → Расшифровка → Подборка → По смыслу. Кадрирование → По говорящему для клипа или серии. Текст и звук → Подсветка слова. Модели и FFmpeg работают локально. Для распознавания речи требуются AVX2, FMA, F16C. Инструкция в README.md."
   linux:
     runs-on: ubuntu-latest
     steps:

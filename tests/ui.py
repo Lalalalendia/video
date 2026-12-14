@@ -249,7 +249,8 @@ def exercise(page, url, root, source):
             click("project")
         clip=json.loads(dl.value.path().read_bytes())["clips"][0]
         print("Speaker turns",clip["turns"],"motion points",len(clip["motion"]))
-        assert len(clip["turns"])>=2 and len(clip["motion"])>=2
+        assert 1<=len(clip["turns"])<=6 and len(clip["motion"])>=2
+        assert clip["turns"][0][1]>.6
         click("export")
         page.select_option("#height","960")
         click("confirm")
@@ -257,6 +258,40 @@ def exercise(page, url, root, source):
         click("close")
         click("undo")
         expect(page.locator("#turns button")).to_have_count(0)
+        # A controlled split screen uses the same face on both sides. One
+        # side is held still, then the speaking side changes at exactly 5 s.
+        sides=root/"Смена стороны.mp4"
+        filters=("[0:v]crop=240:360:400:0,pad=320:360:40:0,split=3[v1][v2][v3];"
+                 "[v1]trim=end_frame=1,tpad=stop_mode=clone:stop_duration=10,split=2[a][b];"
+                 "[a][v2]overlay=enable='lt(t,5)'[left];[b][v3]overlay=enable='gte(t,5)'[right];"
+                 "[left][right]hstack[v]")
+        sp.check_call(["ffmpeg","-v","error","-i",str(source),"-t","10","-filter_complex",filters,
+                       "-map","[v]","-map","0:a:0","-c:v","libx264","-preset","veryfast",
+                       "-c:a","aac",str(sides)])
+        click("replace")
+        page.fill("#path",str(sides))
+        confirm()
+        click("import")
+        page.fill("#times","00:00 - 00:10 Весь клип\n00:01 - 00:09 Отрывок")
+        page.uncheck("#append")
+        confirm()
+        click("speaker")
+        page.select_option("#speakerSelect","batch")
+        click("runSpeaker")
+        expect(page.locator("dialog")).to_be_hidden(timeout=120000)
+        with page.expect_download() as dl:
+            click("project")
+        pair=json.loads(dl.value.path().read_bytes())["clips"]
+        assert len(pair)==2
+        for c in pair:
+            print("Controlled switch", c["start"], c["turns"])
+            first,second=c["turns"]
+            assert first[1]<.35 and second[1]>.65 and abs(second[0]-5000)<=750
+            assert c["motion"][0][1]<.35 and c["motion"][-1][1]>.65
+        click("undo")
+        with page.expect_download() as dl:
+            click("project")
+        assert all(not c.get("motion") for c in json.loads(dl.value.path().read_bytes())["clips"])
     assert not failures,failures
     click("quit")
 

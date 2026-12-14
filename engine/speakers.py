@@ -68,7 +68,7 @@ def measurements(frame,detector,tracks,index):
     result={}
     if faces is None:
         return result
-    for face in faces[:12]:
+    for index_in_frame,face in enumerate(faces[:12]):
         x,y,w,h=map(float,face[:4])
         if w<26 or h<26:
             continue
@@ -85,7 +85,9 @@ def measurements(frame,detector,tracks,index):
             if cost<distance:
                 distance,nearest=cost,key
         if nearest is None:
-            nearest=max(tracks,default=-1)+1
+            # IDs must stay unique after an occlusion or a cut. Reusing the
+            # old speaker's key would bypass the switch confirmation.
+            nearest=index*16+index_in_frame
         previous=tracks.get(nearest)
         change=lip_change(previous[-1],patch) if previous and index-previous[3]==1 else 0.
         tracks[nearest]=(cx,cy,w,index,patch)
@@ -123,12 +125,15 @@ def direct(frames,voice):
         if winner is not None and winner!=active:
             streak=streak+1 if winner==challenger else 1
             challenger=winner
-            if streak>=(2 if active is None or active not in faces else 4):
+            # A brief head turn or hand passing over a mouth can dominate
+            # one 6-frame window. Require 750 ms while the old face remains,
+            # or a full second if both are moving. Backdate to the onset.
+            needed=2 if active not in faces else (8 if scores.get(active,0)>=1.9 else 6)
+            if streak>=needed:
                 active=winner
                 since=max(0,i-streak+1)
-                cx=faces[active][0]
-                turns.append([since,cx])
-                positions[since:]=[cx]*(i-since)
+                turns.append([since,frames[since][active][0]])
+                positions[since:]=[f[active][0] for f in frames[since:i]]
                 streak=0
         else:
             challenger=None

@@ -22,6 +22,8 @@ frames = [{0:(.25,10 if i<17 else 0),1:(.75,10 if i>=17 else 0)} for i in range(
 turns = direct(frames, [1.]*200)["turns"]
 assert len(turns)==2 and turns[0][1]==.25 and turns[1][1]==.75,turns
 assert len(direct(frames, [1.]*46+[0.]*154)["turns"])==1
+interruption = [{0:(.25,4),1:(.75,16 if 10<=i<14 else 0)} for i in range(40)]
+assert len(direct(interruption, [1.]*200)["turns"])==1
 for f in ([{}]*40,[{0:(.2,0),1:(.7,0)}]*40,[{0:(.2,4),1:(.7,4)}]*40):
     try:
         direct(f,[1.]*200)
