@@ -17,6 +17,15 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: ./scripts/get-ffmpeg.ps1
+      - name: Fetch pinned whisper.cpp
+        uses: actions/checkout@v6
+        with:
+          repository: ggml-org/whisper.cpp
+          ref: 96ec4d9823e9d0211944172da35f9f29134af990
+          path: whisper-src
+          persist-credentials: false
+      - name: Verify the offline speech engine and model
+        run: ./scripts/whisper-kit.ps1
       - run: cargo build --release --locked
       - name: Test full Windows kit
         run: |
